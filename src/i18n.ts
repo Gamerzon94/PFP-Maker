@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import { select } from 'react-i18next/icu.macro';
 
 export const defaultTranslations = {
     // Títulos y General
@@ -40,12 +41,12 @@ export const defaultTranslations = {
     // Transformación
     transformation: "TRANSFORMATION",
     auto_center: "Auto-Center",
-    zoom: "ZOOM",
-    pos_h: "HORIZONTAL POSITION",
-    pos_v: "VERTICAL POSITION",
+    zoom: "Zoom",
+    pos_h: "Horizontal Position",
+    pos_v: "Vertical Position",
 
     // Borde
-    border: "BORDER",
+    border: "Border",
     opacity: "Opacity",
     rotate_border: "Rotate Border",
 
@@ -53,8 +54,11 @@ export const defaultTranslations = {
     messages: "MESSAGES",
     text_top_placeholder: "Top text...",
     text_bottom_placeholder: "Bottom text...",
-    font_size: "FONT SIZE",
-    text_opacity: "TEXT OPACITY",
+    select_font: "Select Font",
+    font_size: "Font Size",
+    text_opacity: "Text Opacity",
+    font_color: "Font Color",
+    text_outline_color: "Text Outline Color",
     outline_width: "Outline Width",
 
     // Botones Finales
@@ -75,7 +79,9 @@ const resources = {
     en: { translation: defaultTranslations },
     es: {
         translation: {
-            title: "Creador de Fotos de Perfil",
+            title: "Profile Picture Maker",
+            title1: "Profile Picture",
+            title2: "Maker",
             subtitle: "Crea avatares personalizados con bordes geométricos",
             editor_title: "Sube una imagen y utiliza los distintos filtros para generar tu foto de perfil",
             reset_btn: "RESET TOTAL",
@@ -101,17 +107,20 @@ const resources = {
             hexagon: "Hexágono",
             transformation: "TRANSFORMACIÓN",
             auto_center: "Auto-Centrar",
-            zoom: "ZOOM",
-            pos_h: "POSICIÓN HORIZONTAL",
-            pos_v: "POSICIÓN VERTICAL",
-            border: "BORDE",
+            zoom: "Zoom",
+            pos_h: "Posición Horizontal",
+            pos_v: "Posición Vertical",
+            border: "Borde",
             opacity: "Opacidad",
             rotate_border: "Rotar Borde",
             messages: "MENSAJES",
             text_top_placeholder: "Arriba...",
             text_bottom_placeholder: "Abajo...",
-            font_size: "TAMAÑO FUENTE",
-            text_opacity: "OPACIDAD TEXTO",
+            select_font: "Seleccionar Tipografía",
+            font_size: "Tamaño Fuente",
+            text_opacity: "Opacidad Texto",
+            font_color: "Color Fuente",
+            text_outline_color: "Color Borde Letra",
             outline_width: "Grosor Borde Letra",
             download: "DESCARGAR RESULTADO",
             footer: "2026",

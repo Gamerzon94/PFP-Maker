@@ -58,6 +58,22 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   const [gradientAngle, setGradientAngle] = useState<number>(45);
   const [borderOpacity, setBorderOpacity] = useState<number>(1);
 
+  const AVAILABLE_FONTS = [
+    "Arial",
+    "Impact",
+    "Roboto",
+    "Montserrat",
+    "Poppins",
+    "Open Sans",
+    "Oswald",
+    "Anton",
+    "Bangers",
+    "Lobster",
+    "Pacifico",
+    "Dancing Script",
+    "Courier New",
+  ];
+
   const hexToRGBA = (hex: string, alpha: number) => {
     const r = parseInt(hex.slice(1, 3), 16);
     const g = parseInt(hex.slice(3, 5), 16);
@@ -326,8 +342,19 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   ]);
 
   useEffect(() => {
-    draw();
-  }, [draw]);
+    const loadFontAndDraw = async () => {
+      const fontString = `${isItalic ? "italic " : ""}${
+        isBold ? "bold " : ""
+      }${fontSize}px "${fontFamily}"`;
+      try {
+        await document.fonts.load(fontString);
+      } catch (e) {
+        console.error("Error cargando fuente", e);
+      }
+      draw();
+    };
+    loadFontAndDraw();
+  }, [draw, fontFamily, isBold, isItalic, fontSize]);
 
   return (
     <div className="flex flex-col lg:flex-row gap-6 p-6 max-w-7xl mx-auto bg-gray-900 text-white rounded-3xl shadow-2xl">
@@ -454,7 +481,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             className="w-full h-1"
           />
           <div className="grid grid-cols-2 gap-2">
-            <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
+            <span className="text-[9px] text-gray-400 tracking-tighter">
               {t("pos_h")}
             </span>
             <input
@@ -467,7 +494,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               }
               className="w-full h-1"
             />
-            <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
+            <span className="text-[9px] text-gray-400 tracking-tighter">
               {t("pos_v")}
             </span>
             <input
@@ -517,7 +544,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             </div>
           </div>
           <div className="flex flex-col gap-1"></div>
-          <label className="text-[10px] font-bold uppercase tracking-widest">
+          <label className="text-[10px] font-bold tracking-widest">
             {t("rotate_border")}: {Math.round(gradientAngle)}°
           </label>
           <input
@@ -628,30 +655,44 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               I
             </button>
             <select
+              title={t("select_font")}
               value={fontFamily}
               onChange={(e) => setFontFamily(e.target.value)}
               className="flex-[2] bg-gray-900 p-2 rounded text-xs border border-gray-700"
+              style={{ fontFamily: fontFamily }}
             >
-              <option value="Arial">Arial</option>
-              <option value="Impact">Impact</option>
-              <option value="Courier New">Courier</option>
+              {AVAILABLE_FONTS.map((font) => (
+                <option key={font} value={font} style={{ fontFamily: font }}>
+                  {font}
+                </option>
+              ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="color"
-              value={textColor}
-              onChange={(e) => setTextColor(e.target.value)}
-              className="w-full h-7 rounded border-0"
-              title="Color Letra"
-            />
-            <input
-              type="color"
-              value={textOutlineColor}
-              onChange={(e) => setTextOutlineColor(e.target.value)}
-              className="w-full h-7 rounded border-0"
-              title="Color Borde Letra"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between text-[10px]">
+                <span>{t("font_color")}</span>
+              </div>
+              <input
+                type="color"
+                value={textColor}
+                onChange={(e) => setTextColor(e.target.value)}
+                className="w-full h-7 rounded border-0"
+                title="Color Letra"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between text-[10px]">
+                <span>{t("text_outline_color")}</span>
+              </div>
+              <input
+                type="color"
+                value={textOutlineColor}
+                onChange={(e) => setTextOutlineColor(e.target.value)}
+                className="w-full h-7 rounded border-0"
+                title="Color Borde Letra"
+              />
+            </div>
           </div>
           <div className="space-y-1">
             <span className="text-[9px] text-gray-400">
