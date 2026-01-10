@@ -1,73 +1,92 @@
-# React + TypeScript + Vite
+# 📸 PFP Maker - Professional Profile Picture Editor
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+![React](https://img.shields.io/badge/React-19-blue)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?logo=TypeScript)
+![Vite](https://img.shields.io/badge/Vite-7.2-646CFF?logo=Vite)
+![Tailwind](https://img.shields.io/badge/Tailwind-4.1-06B6D4?logo=tailwind-css)
 
-Currently, two official plugins are available:
+**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite a los usuarios subir imágenes, aplicar filtros, y enmarcarlas en formas geométricas complejas con texto curvo o alineado automáticamente a los bordes.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## ✨ Características Principales
 
-## React Compiler
+* **📐 Formas Geométricas:** Soporte para Círculo, Cuadrado, Triángulo (Normal e Invertido), Pentágono y Hexágono.
+* **🎨 Editor de Bordes:** Control total sobre el grosor, opacidad y gradientes de color personalizados (soporte multicolor).
+* **✍️ Texto Inteligente:**
+    * **Círculos:** Texto curvo automático siguiendo el radio.
+    * **Polígonos:** Algoritmos matemáticos (`Math.sin`, `Math.cos`) para alinear el texto perfectamente a los lados inclinados o planos de cada figura.
+* **🖼️ Filtros de Imagen:** Escala de grises, Sepia, Invertir, Desenfoque y Contraste CSS nativo.
+* **🌍 Internacionalización (i18n):** Soporte completo para Español e Inglés con detección automática.
+* **🚀 SEO & Performance:** Optimizado con `react-helmet-async`, `sitemap.xml` y `robots.txt` configurado para proteger contra scraping de IA.
+* **🔒 Privacidad Total:** Procesamiento 100% en el navegador. Las imágenes nunca se suben a un servidor.
 
-The React Compiler is currently not compatible with SWC. See [this issue](https://github.com/vitejs/vite-plugin-react/issues/428) for tracking the progress.
+## 🛠️ Tech Stack
 
-## Expanding the ESLint configuration
+* **Core:** React 19, TypeScript 5.9, Vite 7.
+* **Compilador:** SWC (vía `@vitejs/plugin-react-swc`) para una compilación ultrarrápida.
+* **Estilos:** Tailwind CSS 4 (con PostCSS).
+* **Calidad de Código:** ESLint 9 (Flat Config) + TypeScript-ESLint.
+* **Lógica:** Canvas API (2D Context) para renderizado de gráficos y texto.
+* **Utilidades:**
+    * `react-i18next` + `Browser Language Detector`: Manejo de idiomas y detección automática.
+    * `react-helmet-async`: Gestión de SEO y Meta Tags.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## 🚀 Instalación y Uso
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Este proyecto utiliza `.npmrc` para manejar dependencias heredadas automáticamente.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+1.  **Clonar el repositorio**
+    ```bash
+    git clone [https://github.com/Gamerzon94/PFP-Maker.git](https://github.com/Gamerzon94/PFP-Maker.git)
+    cd PFP-Maker
+    ```
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+2.  **Instalar dependencias**
+    ```bash
+    npm install
+    # Nota: Si falla, usar: npm install --legacy-peer-deps
+    ```
+
+3.  **Correr el servidor de desarrollo**
+    ```bash
+    npm run dev
+    ```
+
+4.  **Verificar calidad de código (Linting)**
+    ```bash
+    npm run lint
+    ```
+
+5.  **Construir para producción**
+    ```bash
+    npm run build
+    ```
+
+## 📂 Estructura del Proyecto
+
+```text
+src/
+├── components/
+│   ├── ImageEditor.tsx    # Lógica principal del Canvas y controles
+│   └── LanguageSelector.tsx
+├── pages/
+│   └── EditorPage.tsx     # Layout principal y Providers
+├── i18n.ts                # Configuración de traducciones (ES/EN)
+└── main.tsx               # Punto de entrada
+public/
+├── robots.txt             # Configuración anti-bot IA
+├── sitemap.xml            # Mapa del sitio para Google
+└── site.webmanifest       # Configuración PWA
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## 🤖 SEO y Robots
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+El proyecto cuenta con una estrategia de SEO técnica y ética mediante la configuración de `robots.txt`:
+* **✅ Indexación Selectiva:** Permite el rastreo a buscadores legítimos (Google, Bing) para asegurar la visibilidad en resultados de búsqueda.
+* **🛡️ Protección contra IA:** Bloquea explícitamente bots de entrenamiento de Inteligencia Artificial y Scraping (como GPTBot, CCBot, Google-Extended) para proteger la privacidad de la herramienta y optimizar el consumo de recursos.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## 📄 Licencia
+
+Este proyecto está licenciado bajo la **Apache License, Version 2.0.** Puedes usar, modificar y distribuir este software bajo los términos y condiciones de dicha licencia. Consulta el archivo en la raíz del repositorio para más detalles.
+
+## 
+Desarrollado por **Adrián Gómez Anríquez • [Gamerzon94](https://github.com/Gamerzon94)**
