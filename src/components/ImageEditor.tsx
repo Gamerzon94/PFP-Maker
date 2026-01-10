@@ -25,19 +25,19 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   const [image, setImage] = useState<string | null>(null);
   const [imgElement, setImgElement] = useState<HTMLImageElement | null>(null);
 
+  // --- ESTADOS DE CONFIGURACIÓN ---
   const [shape, setShape] = useState<Shape>("circle");
-  const [colors, setColors] = useState<string[]>([
-    "#6366f1",
-    "#a855f7",
-    "#ec4899",
-  ]);
+  const [colors, setColors] = useState<string[]>(["#6366f1", "#a855f7", "#ec4899"]);
   const [exportSize, setExportSize] = useState<number>(initialSize);
   const [borderWidth, setBorderWidth] = useState<number>(40);
   const [filter, setFilter] = useState<Filter>("none");
 
+  // --- TRANSFORMACIÓN Y ESPEJO ---
   const [zoom, setZoom] = useState<number>(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isMirrored, setIsMirrored] = useState(false);
 
+  // --- CONFIGURACIÓN DE TEXTO ---
   const [textTop, setTextTop] = useState("");
   const [textBottom, setTextBottom] = useState("");
   const [fontSize, setFontSize] = useState(24);
@@ -45,28 +45,41 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   const [textColor, setTextColor] = useState("#ffffff");
   const [textOutlineColor, setTextOutlineColor] = useState("#000000");
   const [textOutlineWidth, setTextOutlineWidth] = useState(0);
+  const [textOpacity, setTextOpacity] = useState(1);
   const [isBold, setIsBold] = useState(true);
   const [isItalic, setIsItalic] = useState(false);
 
+  // --- BORDE Y DEGRADADO ---
   const [gradientAngle, setGradientAngle] = useState<number>(45);
   const [borderOpacity, setBorderOpacity] = useState<number>(1);
 
-  const addColor = () => setColors([...colors, "#ffffff"]);
-  const removeColor = (index: number) => {
-    const newColors = colors.filter((_, i) => i !== index);
-    setColors(newColors);
-  };
-  const updateColor = (index: number, value: string) => {
-    const newColors = [...colors];
-    newColors[index] = value;
-    setColors(newColors);
-  };
-
+  // --- FUNCIONES DE UTILIDAD ---
   const hexToRGBA = (hex: string, alpha: number) => {
     const r = parseInt(hex.slice(1, 3), 16);
     const g = parseInt(hex.slice(3, 5), 16);
     const b = parseInt(hex.slice(5, 7), 16);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+
+  const autoCenter = () => {
+    setPosition({ x: 0, y: 0 });
+    setZoom(1);
+  };
+
+  const resetAll = () => {
+    setShape("circle");
+    setColors(["#6366f1", "#a855f7", "#ec4899"]);
+    setBorderWidth(40);
+    setFilter("none");
+    setExportSize(initialSize);
+    setIsMirrored(false);
+    setTextTop("");
+    setTextBottom("");
+    setFontSize(24);
+    setTextOpacity(1);
+    setBorderOpacity(1);
+    setGradientAngle(45);
+    autoCenter();
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -79,12 +92,14 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         img.onload = () => {
           setImgElement(img);
           setImage(img.src);
+          autoCenter();
         };
       };
       reader.readAsDataURL(file);
     }
   };
 
+  // --- LÓGICA DE DIBUJO ---
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas || !imgElement) return;
@@ -96,43 +111,46 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     canvas.height = s;
     ctx.clearRect(0, 0, s, s);
 
-    const margin = borderWidth / 2;
+    // Trazado de la forma sin márgenes (para que la imagen ocupe todo el espacio)
     const createPath = (c: CanvasRenderingContext2D) => {
       c.beginPath();
       if (shape === "circle")
-        c.arc(s / 2, s / 2, s / 2 - margin, 0, Math.PI * 2);
+        c.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
       else if (shape === "square")
-        c.rect(margin, margin, s - borderWidth, s - borderWidth);
+        c.rect(0, 0, s, s);
       else if (shape === "triangle") {
-        c.moveTo(s / 2, margin);
-        c.lineTo(s - margin, s - margin);
-        c.lineTo(margin, s - margin);
+        c.moveTo(s / 2, 0);
+        c.lineTo(s, s);
+        c.lineTo(0, s);
         c.closePath();
       }
     };
 
+    // 1. DIBUJAR IMAGEN (Ocupa toda la forma)
     ctx.save();
     createPath(ctx);
     ctx.clip();
     ctx.filter = filter;
 
     const ratio = imgElement.width / imgElement.height;
-    let bW = s,
-      bH = s;
+    let bW = s, bH = s;
     if (ratio > 1) bW = s * ratio;
     else bH = s / ratio;
-    const fW = bW * zoom,
-      fH = bH * zoom;
-    ctx.drawImage(
-      imgElement,
-      (s - fW) / 2 + position.x,
-      (s - fH) / 2 + position.y,
-      fW,
-      fH
-    );
+    
+    const fW = bW * zoom;
+    const fH = bH * zoom;
+
+    ctx.translate(s / 2 + position.x, s / 2 + position.y);
+    if (isMirrored) ctx.scale(-1, 1);
+    ctx.drawImage(imgElement, -fW / 2, -fH / 2, fW, fH);
     ctx.restore();
 
+    // 2. DIBUJAR BORDE (Interno Puro)
     if (borderWidth > 0 && colors.length > 0) {
+      ctx.save();
+      createPath(ctx); // Usamos la misma forma para recortar el borde
+      ctx.clip(); // Solo deja ver lo que esté dentro de la forma
+
       const angleRad = (gradientAngle * Math.PI) / 180;
       const x1 = s / 2 - (s / 2) * Math.cos(angleRad);
       const y1 = s / 2 - (s / 2) * Math.sin(angleRad);
@@ -140,32 +158,35 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       const y2 = s / 2 + (s / 2) * Math.sin(angleRad);
 
       const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-
       if (colors.length === 1) {
         ctx.strokeStyle = hexToRGBA(colors[0], borderOpacity);
       } else {
         colors.forEach((col, i) => {
-          const rgbaColor = hexToRGBA(col, borderOpacity);
-          grad.addColorStop(i / (colors.length - 1), rgbaColor);
+          grad.addColorStop(i / (colors.length - 1), hexToRGBA(col, borderOpacity));
         });
         ctx.strokeStyle = grad;
       }
 
-      ctx.lineWidth = borderWidth;
+      // El truco: Dibujamos el trazo al DOBLE del grosor.
+      // Como el stroke se dibuja mitad adentro y mitad afuera, 
+      // y hemos aplicado un clip() a la forma, la parte exterior desaparece 
+      // y nos queda exactamente el borderWidth solicitado por dentro.
+      ctx.lineWidth = borderWidth * 2;
       ctx.lineJoin = "round";
       createPath(ctx);
       ctx.stroke();
+      ctx.restore();
     }
 
+    // 3. DIBUJAR TEXTO (Dentro del Borde)
     if (shape === "circle" && borderWidth > 0) {
       ctx.save();
       ctx.translate(s / 2, s / 2);
-      const fontStyle = `${isItalic ? "italic " : ""}${
-        isBold ? "bold " : ""
-      }${fontSize}px ${fontFamily}`;
-      ctx.font = fontStyle;
+      ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${fontSize}px ${fontFamily}`;
       ctx.textAlign = "center";
-      const radius = s / 2 - margin;
+      
+      // Ajustamos el radio del texto para que esté justo en el centro del nuevo borde interno
+      const textRadius = s / 2 - borderWidth / 2;
 
       const drawStyledText = (txt: string, isTop: boolean) => {
         if (!txt) return;
@@ -177,14 +198,15 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
         chars.forEach((char) => {
           ctx.save();
-          ctx.translate(0, -radius);
+          ctx.translate(0, -textRadius);
           if (!isTop) ctx.rotate(Math.PI);
+          
           if (textOutlineWidth > 0) {
-            ctx.strokeStyle = textOutlineColor;
+            ctx.strokeStyle = hexToRGBA(textOutlineColor, textOpacity);
             ctx.lineWidth = textOutlineWidth;
             ctx.strokeText(char, 0, fontSize / 3);
           }
-          ctx.fillStyle = textColor;
+          ctx.fillStyle = hexToRGBA(textColor, textOpacity);
           ctx.fillText(char, 0, fontSize / 3);
           ctx.restore();
           ctx.rotate(anglePerChar);
@@ -197,25 +219,10 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       ctx.restore();
     }
   }, [
-    imgElement,
-    shape,
-    colors,
-    exportSize,
-    borderWidth,
-    zoom,
-    position,
-    textTop,
-    textBottom,
-    fontSize,
-    fontFamily,
-    textColor,
-    textOutlineColor,
-    textOutlineWidth,
-    isBold,
-    isItalic,
-    filter,
-    gradientAngle,
-    borderOpacity,
+    imgElement, shape, colors, exportSize, borderWidth, zoom, position,
+    textTop, textBottom, fontSize, fontFamily, textColor, textOutlineColor,
+    textOutlineWidth, textOpacity, isBold, isItalic, filter, gradientAngle,
+    borderOpacity, isMirrored
   ]);
 
   useEffect(() => {
@@ -225,265 +232,123 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   return (
     <div className="flex flex-col lg:flex-row gap-6 p-6 max-w-7xl mx-auto bg-gray-900 text-white rounded-3xl shadow-2xl">
       <div className="w-full lg:w-96 space-y-4 overflow-y-auto max-h-[85vh] pr-2 custom-scrollbar">
-        <p>{t("editor_title")}</p>
+        <div className="flex justify-between items-center border-b border-gray-700 pb-2">
+          <p className="text-xl font-black italic">{t("editor_title")}</p>
+          <button onClick={resetAll} className="text-[10px] bg-red-600 px-2 py-1 rounded hover:bg-red-700 transition-colors uppercase font-bold">
+            Reset Total
+          </button>
+        </div>
+        
         <LanguageSelector />
 
+        {/* CONFIGURACIÓN BASE */}
         <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-yellow-400">
-            {t("upload_btn")}
-          </label>
-          <input
-            type="file"
-            onChange={handleFileChange}
-            className="w-full text-xs"
-          />
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
-            className="w-full bg-gray-900 p-2 rounded text-xs"
-          >
-            <option value="none">{t("no_filter")}</option>
-            <option value="grayscale(100%)">{t("gray_scale")}</option>
-            <option value="sepia(100%)">{t("sepia")}</option>
-            <option value="invert(100%)">{t("invert")}</option>
-            <option value="contrast(150%)">{t("contrast")}</option>
-            <option value="blur(5px)">{t("blur")}</option>
-          </select>
+          <label className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest">{t("upload_btn")}</label>
+          <input type="file" onChange={handleFileChange} className="w-full text-xs" />
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-[10px] font-bold text-yellow-400">
-              {t("shape")}
-            </label>
-            <select
-              value={shape}
-              onChange={(e) => setShape(e.target.value as Shape)}
-              className="bg-gray-900 p-2 rounded text-xs"
-            >
-              <option value="circle">Círculo</option>
-              <option value="square">Cuadrado</option>
-              <option value="triangle">Triángulo</option>
+            <select value={shape} onChange={(e) => setShape(e.target.value as Shape)} className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700">
+              <option value="circle">{t("circle")}</option>
+              <option value="square">{t("square")}</option>
+              <option value="triangle">{t("triangle")}</option>
             </select>
-            <select
-              value={exportSize}
-              onChange={(e) => setExportSize(Number(e.target.value))}
-              className="bg-gray-900 p-2 rounded text-xs"
-            >
-              <option value={400}>400px</option>
-              <option value={700}>700px</option>
-              <option value={1000}>1000px</option>
+            <select value={exportSize} onChange={(e) => setExportSize(Number(e.target.value))} className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700">
+              <option value={400}>400x400</option>
+              <option value={700}>700x700</option>
+              <option value={1000}>1000x1000</option>
             </select>
-          </div>
-        </div>
-
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">
-            Transformación
-          </label>
-          <div className="space-y-1">
-            <div className="flex justify-between text-[10px]">
-              <span>Zoom</span>
-              <span>{Math.round(zoom * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min="0.1"
-              max="4"
-              step="0.01"
-              value={zoom}
-              onChange={(e) => setZoom(Number(e.target.value))}
-              className="w-full h-1"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
-                Pos. Horizontal
-              </span>
-              <input
-                type="range"
-                min="-400"
-                max="400"
-                value={position.x}
-                onChange={(e) =>
-                  setPosition((p) => ({ ...p, x: Number(e.target.value) }))
-                }
-                className="w-full h-1"
-              />
-            </div>
-            <div className="space-y-1">
-              <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
-                Pos. Vertical
-              </span>
-              <input
-                type="range"
-                min="-400"
-                max="400"
-                value={position.y}
-                onChange={(e) =>
-                  setPosition((p) => ({ ...p, y: Number(e.target.value) }))
-                }
-                className="w-full h-1"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <div className="flex justify-between items-center">
-            <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
-              Borde ({borderWidth}px)
-            </label>
-            <button
-              onClick={() => setColors([])}
-              className="text-[8px] bg-red-900/40 text-red-300 px-2 py-1 rounded"
-            >
-              Limpiar Colores
-            </button>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="120"
-            value={borderWidth}
-            onChange={(e) => setBorderWidth(Number(e.target.value))}
-            className="w-full h-1"
-          />
-
-          <div className="flex flex-wrap gap-3">
-            {colors.map((c, i) => (
-              <div key={i} className="relative group">
-                <input
-                  type="color"
-                  value={c}
-                  onChange={(e) => updateColor(i, e.target.value)}
-                  className="w-8 h-8 rounded-lg cursor-pointer border-2 border-gray-700"
-                />
-                <button
-                  onClick={() => removeColor(i)}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-4 h-4 text-[10px] flex items-center justify-center shadow-lg"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-            <button
-              onClick={addColor}
-              className="w-8 h-8 rounded-lg border-2 border-dashed border-gray-600 text-gray-500 hover:border-indigo-400 hover:text-indigo-400 transition-colors"
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
-            Orientación del Color: {gradientAngle}°
-          </label>
-          <input
-            type="range"
-            min="0"
-            max="360"
-            value={gradientAngle}
-            onChange={(e) => setGradientAngle(Number(e.target.value))}
-            className="w-full h-1 accent-pink-500"
-          />
-        </div>
-
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
-            Opacidad del Borde: {Math.round(borderOpacity * 100)}%
-          </label>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={borderOpacity}
-            onChange={(e) => setBorderOpacity(Number(e.target.value))}
-            className="w-full h-1 accent-pink-500"
-          />
-        </div>
-
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">
-            Personalizar Mensajes
-          </label>
-          <div className="space-y-2">
-            <input
-              type="text"
-              placeholder="Arriba..."
-              value={textTop}
-              onChange={(e) => setTextTop(e.target.value)}
-              className="w-full bg-gray-900 p-2 rounded text-xs outline-none border border-gray-700 focus:border-emerald-500"
-            />
-            <input
-              type="text"
-              placeholder="Abajo..."
-              value={textBottom}
-              onChange={(e) => setTextBottom(e.target.value)}
-              className="w-full bg-gray-900 p-2 rounded text-xs outline-none border border-gray-700 focus:border-emerald-500"
-            />
-          </div>
-          <div className="space-y-1">
-            <div className="flex justify-between text-[10px]">
-              <span>Tamaño de Fuente</span>
-              <span>{fontSize}px</span>
-            </div>
-            <input
-              type="range"
-              min="8"
-              max="120"
-              value={fontSize}
-              onChange={(e) => setFontSize(Number(e.target.value))}
-              className="w-full h-1"
-            />
           </div>
           <div className="flex gap-2">
-            <button
-              onClick={() => setIsBold(!isBold)}
-              className={`flex-1 p-2 rounded text-xs font-bold ${
-                isBold ? "bg-emerald-600" : "bg-gray-900"
-              }`}
-            >
-              B
+            <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} className="flex-1 bg-gray-900 p-2 rounded text-xs border border-gray-700">
+              <option value="none">{t("no_filter")}</option>
+              <option value="grayscale(100%)">{t("gray_scale")}</option>
+              <option value="sepia(100%)">{t("sepia")}</option>
+              <option value="invert(100%)">{t("invert")}</option>
+              <option value="contrast(150%)">{t("contrast")}</option>
+              <option value="blur(5px)">{t("blur")}</option>
+            </select>
+            <button onClick={() => setIsMirrored(!isMirrored)} className={`px-3 rounded text-[10px] font-bold transition-colors ${isMirrored ? 'bg-indigo-600' : 'bg-gray-700'}`}>
+              Mirror ↔
             </button>
-            <button
-              onClick={() => setIsItalic(!isItalic)}
-              className={`flex-1 p-2 rounded text-xs italic ${
-                isItalic ? "bg-emerald-600" : "bg-gray-900"
-              }`}
-            >
-              I
-            </button>
-            <select
-              value={fontFamily}
-              onChange={(e) => setFontFamily(e.target.value)}
-              className="flex-[2] bg-gray-900 p-2 rounded text-xs border border-gray-700"
-            >
+          </div>
+        </div>
+
+        {/* TRANSFORMACIÓN */}
+        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
+          <div className="flex justify-between items-center">
+            <label className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Transformación</label>
+            <button onClick={autoCenter} className="text-[9px] text-indigo-300 hover:underline italic">Auto-Centrar</button>
+          </div>
+          <span>Zoom</span>
+              <span>{Math.round(zoom * 100)}%</span>
+          <input type="range" min="0.1" max="4" step="0.01" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-full h-1" />
+          <div className="grid grid-cols-2 gap-2">
+            <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
+                Pos. Horizontal
+              </span>
+            <input type="range" min="-400" max="400" value={position.x} onChange={(e) => setPosition(p => ({ ...p, x: Number(e.target.value) }))} className="w-full h-1" />
+            <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
+                Pos. Vertical
+              </span>
+            <input type="range" min="-400" max="400" value={position.y} onChange={(e) => setPosition(p => ({ ...p, y: Number(e.target.value) }))} className="w-full h-1" />
+          </div>
+        </div>
+
+        {/* BORDE */}
+        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
+          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">Borde ({borderWidth}px)</label>
+          <div className="grid grid-cols-2 gap-4">
+            <input type="range" min="0" max="120" value={borderWidth} onChange={(e) => setBorderWidth(Number(e.target.value))} className="w-full h-1" />
+            <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
+            Opacidad del Borde: {Math.round(borderOpacity * 100)}%
+          </label>
+            <input type="range" min="0" max="1" step="0.01" value={borderOpacity} onChange={(e) => setBorderOpacity(Number(e.target.value))} className="w-full h-1 accent-pink-500" />
+          </div>
+          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
+            Rotar Borde: {Math.round(gradientAngle)}°
+          </label>
+          <input type="range" min="0" max="360" value={gradientAngle} onChange={(e) => setGradientAngle(Number(e.target.value))} className="w-full h-1 accent-pink-500" />
+          <div className="flex flex-wrap gap-2">
+            {colors.map((c, i) => (
+              <div key={i} className="relative group">
+                <input type="color" value={c} onChange={(e) => {
+                  const n = [...colors]; n[i] = e.target.value; setColors(n);
+                }} className="w-7 h-7 rounded-lg border-2 border-gray-700" />
+                <button onClick={() => setColors(colors.filter((_, idx) => idx !== i))} className="absolute -top-1 -right-1 bg-red-500 text-[8px] w-3 h-3 flex items-center justify-center rounded-full opacity-0 group-hover:opacity-100 transition-opacity">×</button>
+              </div>
+            ))}
+            <button onClick={() => setColors([...colors, "#ffffff"])} className="w-7 h-7 rounded-lg border-2 border-dashed border-gray-600 text-gray-500">+</button>
+          </div>
+        </div>
+
+        {/* TEXTO */}
+        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
+          <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Mensajes</label>
+          <input type="text" placeholder="Arriba..." value={textTop} onChange={(e) => setTextTop(e.target.value)} className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700 focus:border-emerald-500 outline-none" />
+          <input type="text" placeholder="Abajo..." value={textBottom} onChange={(e) => setTextBottom(e.target.value)} className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700 focus:border-emerald-500 outline-none" />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex justify-between text-[10px]">
+              <span>Tamaño del Texto</span>
+              <span>{fontSize}px</span>
+            </div>
+            <input type="range" min="8" max="120" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="w-full h-1" />
+            <div className="flex justify-between text-[10px]">
+              <span>Opacidad del Texto</span>
+              <span>{Math.round(textOpacity * 100)}%</span>
+            </div>
+            <input type="range" min="0" max="1" step="0.01" value={textOpacity} onChange={(e) => setTextOpacity(Number(e.target.value))} className="w-full h-1 accent-emerald-500" />
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setIsBold(!isBold)} className={`flex-1 p-2 rounded text-xs font-bold ${isBold ? "bg-emerald-600" : "bg-gray-900"}`}>B</button>
+            <button onClick={() => setIsItalic(!isItalic)} className={`flex-1 p-2 rounded text-xs italic ${isItalic ? "bg-emerald-600" : "bg-gray-900"}`}>I</button>
+            <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)} className="flex-[2] bg-gray-900 p-2 rounded text-xs border border-gray-700">
               <option value="Arial">Arial</option>
               <option value="Impact">Impact</option>
               <option value="Courier New">Courier</option>
-              <option value="Georgia">Georgia</option>
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <span className="text-[9px] text-gray-400">Color Letra</span>
-              <input
-                type="color"
-                value={textColor}
-                onChange={(e) => setTextColor(e.target.value)}
-                className="w-full h-8 rounded border-0"
-              />
-            </div>
-            <div className="space-y-1">
-              <span className="text-[9px] text-gray-400">Borde Letra</span>
-              <input
-                type="color"
-                value={textOutlineColor}
-                onChange={(e) => setTextOutlineColor(e.target.value)}
-                className="w-full h-8 rounded border-0"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+             <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} className="w-full h-7 rounded border-0" title="Color Letra" />
+             <input type="color" value={textOutlineColor} onChange={(e) => setTextOutlineColor(e.target.value)} className="w-full h-7 rounded border-0" title="Color Borde Letra" />
           </div>
           <div className="space-y-1">
             <span className="text-[9px] text-gray-400">
@@ -501,30 +366,22 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            const link = document.createElement("a");
-            link.download = "mi_avatar_custom.png";
-            link.href = canvasRef.current?.toDataURL("image/png") || "";
-            link.click();
-          }}
-          className="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-xl font-black uppercase shadow-xl hover:scale-[1.01] transition-transform"
-        >
-          DESCARGAR RESULTADO
+        <button onClick={() => {
+          const link = document.createElement("a");
+          link.download = "mi_avatar_custom.png";
+          link.href = canvasRef.current?.toDataURL("image/png") || "";
+          link.click();
+        }} className="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-xl font-black uppercase shadow-xl hover:scale-[1.01] transition-transform">
+          {t("download")}
         </button>
       </div>
 
       <div className="flex-1 flex items-center justify-center bg-black/40 rounded-3xl relative overflow-hidden min-h-[500px] border border-gray-800">
         <div className="absolute inset-0 bg-[url('/assets/carbon-fibre.png')] opacity-20"></div>
         {!image ? (
-          <div className="text-gray-600 text-center z-10 font-mono text-xs tracking-widest animate-pulse">
-            SISTEMA LISTO: ESPERANDO IMAGEN
-          </div>
+          <div className="text-gray-600 text-center z-10 font-mono text-xs tracking-widest animate-pulse">SISTEMA LISTO</div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            className="max-w-[90%] h-auto drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] z-10"
-          />
+          <canvas ref={canvasRef} className="max-w-[90%] h-auto drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] z-10" />
         )}
       </div>
     </div>
