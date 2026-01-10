@@ -1,6 +1,6 @@
 # 📸 PFP Maker - Professional Profile Picture Editor
 
-![React](https://img.shields.io/badge/React-19-blue)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?logo=TypeScript)
 ![Vite](https://img.shields.io/badge/Vite-7.2-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.1-06B6D4?logo=tailwind-css)
