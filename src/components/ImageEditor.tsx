@@ -215,44 +215,90 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       ctx.restore();
     }
 
-    if (shape === "circle" && borderWidth > 0) {
+    if (borderWidth > 0 && (textTop || textBottom)) {
       ctx.save();
       ctx.translate(s / 2, s / 2);
+
       ctx.font = `${isItalic ? "italic " : ""}${
         isBold ? "bold " : ""
       }${fontSize}px ${fontFamily}`;
       ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
-      const textRadius = s / 2 - borderWidth / 2;
+      const margin = borderWidth / 2;
+      const dist = s / 2 - margin;
 
-      const drawStyledText = (txt: string, isTop: boolean) => {
+      const drawStyledTextFlat = (
+        txt: string,
+        x: number,
+        y: number,
+        angle: number
+      ) => {
         if (!txt) return;
-        const chars = txt.split("");
-        const anglePerChar = (Math.PI * 0.8) / Math.max(chars.length, 1);
         ctx.save();
-        if (isTop) ctx.rotate((-anglePerChar * (chars.length - 1)) / 2);
-        else ctx.rotate(Math.PI - (anglePerChar * (chars.length - 1)) / 2);
+        ctx.translate(x, y);
+        ctx.rotate(angle);
 
-        chars.forEach((char) => {
-          ctx.save();
-          ctx.translate(0, -textRadius);
-          if (!isTop) ctx.rotate(Math.PI);
+        if (textOutlineWidth > 0) {
+          ctx.strokeStyle = hexToRGBA(textOutlineColor, textOpacity);
+          ctx.lineWidth = textOutlineWidth;
+          ctx.lineJoin = "round";
+          ctx.strokeText(txt, 0, 0);
+        }
 
-          if (textOutlineWidth > 0) {
-            ctx.strokeStyle = hexToRGBA(textOutlineColor, textOpacity);
-            ctx.lineWidth = textOutlineWidth;
-            ctx.strokeText(char, 0, fontSize / 3);
-          }
-          ctx.fillStyle = hexToRGBA(textColor, textOpacity);
-          ctx.fillText(char, 0, fontSize / 3);
-          ctx.restore();
-          ctx.rotate(anglePerChar);
-        });
+        ctx.fillStyle = hexToRGBA(textColor, textOpacity);
+        ctx.fillText(txt, 0, 0);
         ctx.restore();
       };
 
-      drawStyledText(textTop, true);
-      drawStyledText(textBottom, false);
+      if (shape === "circle") {
+        const textRadius = s / 2 - margin;
+        const drawCircular = (txt: string, isTop: boolean) => {
+          if (!txt) return;
+          const chars = txt.split("");
+          const anglePerChar = (Math.PI * 0.8) / Math.max(chars.length, 1);
+          ctx.save();
+          ctx.rotate(
+            isTop
+              ? (-anglePerChar * (chars.length - 1)) / 2
+              : Math.PI - (anglePerChar * (chars.length - 1)) / 2
+          );
+          chars.forEach((char) => {
+            ctx.save();
+            ctx.translate(0, -textRadius);
+            if (!isTop) ctx.rotate(Math.PI);
+            if (textOutlineWidth > 0) {
+              ctx.strokeStyle = hexToRGBA(textOutlineColor, textOpacity);
+              ctx.lineWidth = textOutlineWidth;
+              ctx.strokeText(char, 0, 0);
+            }
+            ctx.fillStyle = hexToRGBA(textColor, textOpacity);
+            ctx.fillText(char, 0, 0);
+            ctx.restore();
+            ctx.rotate(anglePerChar);
+          });
+          ctx.restore();
+        };
+        drawCircular(textTop, true);
+        drawCircular(textBottom, false);
+      } else if (shape === "square") {
+        drawStyledTextFlat(textTop, 0, -dist, 0);
+        drawStyledTextFlat(textBottom, 0, dist, 0);
+      } else if (shape === "triangle") {
+        drawStyledTextFlat(textTop, -dist * 0.6, dist * 0.35, -Math.PI / 3);
+        drawStyledTextFlat(textBottom, dist * 0.6, dist * 0.35, Math.PI / 3);
+      } else if (shape === "triangleInverted") {
+        drawStyledTextFlat(textTop, -dist * 0.6, -dist * 0.35, Math.PI / 3);
+        drawStyledTextFlat(textBottom, dist * 0.6, -dist * 0.35, -Math.PI / 3);
+      } else if (shape === "pentagon") {
+        drawStyledTextFlat(textTop, -dist * 0.55, -dist * 0.5, -Math.PI / 5);
+        drawStyledTextFlat(textBottom, dist * 0.55, -dist * 0.5, Math.PI / 5);
+      } else if (shape === "hexagon") {
+        const apothem = (s / 2) * (Math.sqrt(3) / 2);
+        drawStyledTextFlat(textTop, 0, -apothem + margin, 0);
+        drawStyledTextFlat(textBottom, 0, apothem - margin, 0);
+      }
+
       ctx.restore();
     }
   }, [
