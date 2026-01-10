@@ -7,7 +7,13 @@ import React, {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-type Shape = "circle" | "square" | "triangle";
+type Shape =
+  | "circle"
+  | "square"
+  | "triangle"
+  | "triangleInverted"
+  | "pentagon"
+  | "hexagon";
 type Filter =
   | "none"
   | "grayscale(100%)"
@@ -116,6 +122,33 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         c.moveTo(s / 2, 0);
         c.lineTo(s, s);
         c.lineTo(0, s);
+        c.closePath();
+      } else if (shape === "triangleInverted") {
+        c.moveTo(0, 0);
+        c.lineTo(s, 0);
+        c.lineTo(s / 2, s);
+        c.closePath();
+      } else if (shape === "pentagon") {
+        const sides = 5;
+        const step = (Math.PI * 2) / sides;
+        const shift = (Math.PI / 180) * -18;
+        for (let i = 0; i <= sides; i++) {
+          const curStep = i * step + shift;
+          const x = s / 2 + (s / 2) * Math.cos(curStep);
+          const y = s / 2 + (s / 2) * Math.sin(curStep);
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.closePath();
+      } else if (shape === "hexagon") {
+        const sides = 6;
+        const step = (Math.PI * 2) / sides;
+        for (let i = 0; i <= sides; i++) {
+          const x = s / 2 + (s / 2) * Math.cos(i * step);
+          const y = s / 2 + (s / 2) * Math.sin(i * step);
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
         c.closePath();
       }
     };
@@ -253,15 +286,34 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         </div>
 
         {/* Grupo: Archivo y Forma */}
-        <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest">
-            {t("upload_btn")}
-          </label>
-          <input
-            type="file"
-            onChange={handleFileChange}
-            className="w-full text-xs"
-          />
+        <div className="bg-gray-800 p-4 rounded-xl space-y-4 border border-gray-700/50">
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest block">
+              {t("upload_btn")}
+            </label>
+
+            <div className="relative group">
+              <input
+                type="file"
+                onChange={handleFileChange}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+              />
+
+              <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-600 rounded-xl bg-gray-900/50 group-hover:border-yellow-400 group-hover:bg-yellow-400/5 transition-all duration-300">
+                <span className="text-2xl mb-1 group-hover:scale-110 transition-transform">
+                  📸
+                </span>
+                <span className="text-[11px] font-medium text-gray-400 group-hover:text-yellow-400 uppercase">
+                  {image ? "Cambiar Imagen" : "Seleccionar Archivo"}
+                </span>
+                {image && (
+                  <span className="text-[9px] text-emerald-400 mt-1 font-mono">
+                    ✓ Cargado
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <select
               value={shape}
@@ -271,6 +323,9 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               <option value="circle">{t("circle")}</option>
               <option value="square">{t("square")}</option>
               <option value="triangle">{t("triangle")}</option>
+              <option value="triangleInverted">Triángulo Invertido</option>
+              <option value="pentagon">Pentágono</option>
+              <option value="hexagon">Hexágono</option>
             </select>
             <select
               value={exportSize}
@@ -377,10 +432,10 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               className="w-full h-1"
             />
             <div className="space-y-1">
-                <label className="text-[10px] font-bold text-pink-400 uppercase block">
+              <label className="text-[10px] font-bold text-pink-400 uppercase block">
                 Opacidad: {Math.round(borderOpacity * 100)}%
-                </label>
-                <input
+              </label>
+              <input
                 type="range"
                 min="0"
                 max="1"
@@ -388,7 +443,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
                 value={borderOpacity}
                 onChange={(e) => setBorderOpacity(Number(e.target.value))}
                 className="w-full h-1 accent-pink-500"
-                />
+              />
             </div>
           </div>
           <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
@@ -545,9 +600,9 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       </div>
 
       {/* SECCIÓN DERECHA: PREVISUALIZACIÓN Y DESCARGA */}
-      <div className="flex-1 flex flex-col gap-6">
+      <div className="flex-1 flex flex-col gap-6 min-w-0">
         {/* Contenedor del Canvas */}
-        <div className="flex-1 flex items-center justify-center bg-black/40 rounded-3xl relative overflow-hidden min-h-[500px] border border-gray-800">
+        <div className="flex-1 flex items-center justify-center bg-black/40 rounded-3xl relative overflow-hidden min-h-[450px] lg:max-h-[600px] border border-gray-800">
           <div className="absolute inset-0 bg-[url('/assets/carbon-fibre.png')] opacity-20"></div>
           {!image ? (
             <div className="text-gray-600 text-center z-10 font-mono text-xs tracking-widest animate-pulse">
@@ -556,7 +611,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           ) : (
             <canvas
               ref={canvasRef}
-              className="max-w-[90%] h-auto drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] z-10"
+              className="w-[300px] h-[300px] md:w-[400px] md:h-[400px] object-contain drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] z-10"
             />
           )}
         </div>
