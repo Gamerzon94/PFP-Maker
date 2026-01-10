@@ -13,7 +13,8 @@ type Shape =
   | "triangle"
   | "triangleInverted"
   | "pentagon"
-  | "hexagon";
+  | "hexagon"
+  | "star";
 type Filter =
   | "none"
   | "grayscale(100%)"
@@ -72,6 +73,8 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     "Pacifico",
     "Dancing Script",
     "Courier New",
+    "Pixelify Sans",
+    "VT323",
   ];
 
   const hexToRGBA = (hex: string, alpha: number) => {
@@ -176,6 +179,32 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           const y = s / 2 + (s / 2) * Math.sin(i * step);
           if (i === 0) c.moveTo(x, y);
           else c.lineTo(x, y);
+        }
+        c.closePath();
+      } else if (shape === "star") {
+        const spikes = 5;
+        const outerRadius = s / 2;
+        const innerRadius = s / 4;
+        const cx = s / 2;
+        const cy = s / 2;
+
+        let rot = (Math.PI / 2) * 3;
+        let x = cx;
+        let y = cy;
+        const step = Math.PI / spikes;
+
+        c.moveTo(cx, cy - outerRadius);
+
+        for (let i = 0; i < spikes; i++) {
+          x = cx + Math.cos(rot) * outerRadius;
+          y = cy + Math.sin(rot) * outerRadius;
+          c.lineTo(x, y);
+          rot += step;
+
+          x = cx + Math.cos(rot) * innerRadius;
+          y = cy + Math.sin(rot) * innerRadius;
+          c.lineTo(x, y);
+          rot += step;
         }
         c.closePath();
       }
@@ -313,6 +342,10 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         const apothem = (s / 2) * (Math.sqrt(3) / 2);
         drawStyledTextFlat(textTop, 0, -apothem + margin, 0);
         drawStyledTextFlat(textBottom, 0, apothem - margin, 0);
+      } else if (shape === "star") {
+        const r = s / 2;
+        drawStyledTextFlat(textTop, -r * 0.17, -r * 0.47, -1.1);
+        drawStyledTextFlat(textBottom, r * 0.17, -r * 0.47, 1.1);
       }
 
       ctx.restore();
@@ -412,6 +445,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               <option value="triangleInverted">{t("triangleInverted")}</option>
               <option value="pentagon">{t("pentagon")}</option>
               <option value="hexagon">{t("hexagon")}</option>
+              <option value="star">{t("star")}</option>
             </select>
             <select
               value={exportSize}

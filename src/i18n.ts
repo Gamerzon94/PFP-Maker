@@ -36,6 +36,7 @@ export const defaultTranslations = {
     triangleInverted: "Inverted Triangle",
     pentagon: "Pentagon",
     hexagon: "Hexagon",
+    star: "Star",
 
     // Transformación
     transformation: "TRANSFORMATION",
@@ -104,6 +105,7 @@ const resources = {
             triangleInverted: "Triángulo Invertido",
             pentagon: "Pentágono",
             hexagon: "Hexágono",
+            star: "Estrella",
             transformation: "TRANSFORMACIÓN",
             auto_center: "Auto-Centrar",
             zoom: "Zoom",
