@@ -36,7 +36,7 @@ Este proyecto utiliza `.npmrc` para manejar dependencias heredadas automáticame
 
 1.  **Clonar el repositorio**
     ```bash
-    git clone [https://github.com/Gamerzon94/PFP-Maker.git](https://github.com/Gamerzon94/PFP-Maker.git)
+    git clone https://github.com/Gamerzon94/PFP-Maker.git
     cd PFP-Maker
     ```
 
