@@ -9,7 +9,6 @@ const EditorPage = () => {
     <>
       <Helmet>
         <title>{t("title")}</title>
-        <meta name="google-site-verification" content="1z1DlFwNHJgMvJKJmos7Y0vR9R_Ox8SkQpIP1W2w4bU" />
         <meta name="description" content={t("subtitle")} />
         <meta name="description" content={t("seo_description")} />
         {/* Open Graph (Facebook/WhatsApp/Discord) */}
