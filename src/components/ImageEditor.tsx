@@ -80,6 +80,12 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     setTextTop("");
     setTextBottom("");
     setFontSize(24);
+    setFontFamily("Arial");
+    setTextColor("#ffffff");
+    setTextOutlineColor("#000000");
+    setIsBold(true);
+    setIsItalic(false);
+    setTextOutlineWidth(0);
     setTextOpacity(1);
     setBorderOpacity(1);
     setGradientAngle(45);
@@ -88,7 +94,13 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+
     if (file) {
+      if (!file.type.startsWith("image/")) {
+        alert(t("error_invalid_file"));
+        e.target.value = "";
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (event) => {
         const img = new Image();
@@ -281,7 +293,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             onClick={resetAll}
             className="text-[10px] bg-red-600 px-2 py-1 rounded hover:bg-red-700 transition-colors uppercase font-bold"
           >
-            Reset Total
+            {t("reset_btn")}
           </button>
         </div>
 
@@ -295,6 +307,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             <div className="relative group">
               <input
                 type="file"
+                accept="image/*"
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
               />
@@ -304,11 +317,11 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
                   📸
                 </span>
                 <span className="text-[11px] font-medium text-gray-400 group-hover:text-yellow-400 uppercase">
-                  {image ? "Cambiar Imagen" : "Seleccionar Archivo"}
+                  {image ? t("change_image") : t("select_file")}
                 </span>
                 {image && (
                   <span className="text-[9px] text-emerald-400 mt-1 font-mono">
-                    ✓ Cargado
+                    ✓ {t("status_loaded")}
                   </span>
                 )}
               </div>
@@ -323,17 +336,24 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               <option value="circle">{t("circle")}</option>
               <option value="square">{t("square")}</option>
               <option value="triangle">{t("triangle")}</option>
-              <option value="triangleInverted">Triángulo Invertido</option>
-              <option value="pentagon">Pentágono</option>
-              <option value="hexagon">Hexágono</option>
+              <option value="triangleInverted">{t("triangleInverted")}</option>
+              <option value="pentagon">{t("pentagon")}</option>
+              <option value="hexagon">{t("hexagon")}</option>
             </select>
             <select
               value={exportSize}
               onChange={(e) => setExportSize(Number(e.target.value))}
               className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700"
             >
+              <option value={100}>100x100</option>
+              <option value={200}>200x200</option>
+              <option value={300}>300x300</option>
               <option value={400}>400x400</option>
+              <option value={500}>500x500</option>
+              <option value={600}>600x600</option>
               <option value={700}>700x700</option>
+              <option value={800}>800x800</option>
+              <option value={900}>900x900</option>
               <option value={1000}>1000x1000</option>
             </select>
           </div>
@@ -356,7 +376,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
                 isMirrored ? "bg-indigo-600" : "bg-gray-700"
               }`}
             >
-              Mirror ↔
+              {t("mirror")} ↔
             </button>
           </div>
         </div>
@@ -365,17 +385,17 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         <div className="bg-gray-800 p-3 rounded-xl space-y-3">
           <div className="flex justify-between items-center">
             <label className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">
-              Transformación
+              {t("transformation")}
             </label>
             <button
               onClick={autoCenter}
               className="text-[9px] text-indigo-300 hover:underline italic"
             >
-              Auto-Centrar
+              {t("auto_center")}
             </button>
           </div>
           <div className="flex justify-between text-xs">
-            <span>Zoom</span>
+            <span>{t("zoom")}</span>
             <span>{Math.round(zoom * 100)}%</span>
           </div>
           <input
@@ -389,7 +409,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           />
           <div className="grid grid-cols-2 gap-2">
             <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
-              Pos. Horizontal
+              {t("pos_h")}
             </span>
             <input
               type="range"
@@ -402,7 +422,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
               className="w-full h-1"
             />
             <span className="text-[9px] text-gray-400 uppercase tracking-tighter">
-              Pos. Vertical
+              {t("pos_v")}
             </span>
             <input
               type="range"
@@ -419,22 +439,26 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
         {/* Grupo: Borde */}
         <div className="bg-gray-800 p-3 rounded-xl space-y-3">
-          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
-            Borde ({borderWidth}px)
-          </label>
           <div className="grid grid-cols-2 gap-4">
-            <input
-              type="range"
-              min="0"
-              max="120"
-              value={borderWidth}
-              onChange={(e) => setBorderWidth(Number(e.target.value))}
-              className="w-full h-1"
-            />
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-pink-400 uppercase block">
-                Opacidad: {Math.round(borderOpacity * 100)}%
-              </label>
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between text-[10px]">
+                <span>{t("border")}</span>
+                <span>{borderWidth}px</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="120"
+                value={borderWidth}
+                onChange={(e) => setBorderWidth(Number(e.target.value))}
+                className="w-full h-1"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between text-[10px]">
+                <span>{t("opacity")}</span>
+                <span>{Math.round(borderOpacity * 100)}%</span>
+              </div>
               <input
                 type="range"
                 min="0"
@@ -442,12 +466,13 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
                 step="0.01"
                 value={borderOpacity}
                 onChange={(e) => setBorderOpacity(Number(e.target.value))}
-                className="w-full h-1 accent-pink-500"
+                className="w-full h-1"
               />
             </div>
           </div>
-          <label className="text-[10px] font-bold text-pink-400 uppercase tracking-widest">
-            Rotar Borde: {Math.round(gradientAngle)}°
+          <div className="flex flex-col gap-1"></div>
+          <label className="text-[10px] font-bold uppercase tracking-widest">
+            {t("rotate_border")}: {Math.round(gradientAngle)}°
           </label>
           <input
             type="range"
@@ -455,7 +480,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             max="360"
             value={gradientAngle}
             onChange={(e) => setGradientAngle(Number(e.target.value))}
-            className="w-full h-1 accent-pink-500"
+            className="w-full h-1"
           />
           <div className="flex flex-wrap gap-2">
             {colors.map((c, i) => (
@@ -492,18 +517,18 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         {/* Grupo: Mensajes */}
         <div className="bg-gray-800 p-3 rounded-xl space-y-3">
           <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">
-            Mensajes
+            {t("messages")}
           </label>
           <input
             type="text"
-            placeholder="Arriba..."
+            placeholder={t("text_top_placeholder")}
             value={textTop}
             onChange={(e) => setTextTop(e.target.value)}
             className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700 focus:border-emerald-500 outline-none"
           />
           <input
             type="text"
-            placeholder="Abajo..."
+            placeholder={t("text_bottom_placeholder")}
             value={textBottom}
             onChange={(e) => setTextBottom(e.target.value)}
             className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700 focus:border-emerald-500 outline-none"
@@ -511,7 +536,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[10px]">
-                <span>Tamaño</span>
+                <span>{t("font_size")}</span>
                 <span>{fontSize}px</span>
               </div>
               <input
@@ -525,7 +550,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
             </div>
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[10px]">
-                <span>Opacidad</span>
+                <span>{t("text_opacity")}</span>
                 <span>{Math.round(textOpacity * 100)}%</span>
               </div>
               <input
@@ -535,7 +560,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
                 step="0.01"
                 value={textOpacity}
                 onChange={(e) => setTextOpacity(Number(e.target.value))}
-                className="w-full h-1 accent-emerald-500"
+                className="w-full h-1"
               />
             </div>
           </div>
@@ -584,7 +609,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           </div>
           <div className="space-y-1">
             <span className="text-[9px] text-gray-400">
-              Grosor Borde Letra: {textOutlineWidth}px
+              {t("outline_width")}: {textOutlineWidth}px
             </span>
             <input
               type="range"
@@ -606,7 +631,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           <div className="absolute inset-0 bg-[url('/assets/carbon-fibre.png')] opacity-20"></div>
           {!image ? (
             <div className="text-gray-600 text-center z-10 font-mono text-xs tracking-widest animate-pulse">
-              SISTEMA LISTO - CARGUE UNA IMAGEN
+              {t("system_ready")}
             </div>
           ) : (
             <canvas
