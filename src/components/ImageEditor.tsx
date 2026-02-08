@@ -300,7 +300,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         const textRadius = s / 2 - margin;
         const drawCircular = (txt: string, isTop: boolean) => {
           if (!txt) return;
-          const chars = txt.split("");
+          const chars = isTop ? txt.split("") : txt.split("").reverse();
           const anglePerChar = (Math.PI * 0.8) / Math.max(chars.length, 1);
           ctx.save();
           ctx.rotate(
