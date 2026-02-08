@@ -60,6 +60,7 @@ export const defaultTranslations = {
     font_color: "Font Color",
     text_outline_color: "Text Outline Color",
     outline_width: "Outline Width",
+    file_name: "my_custom_avatar.png",
 
     // Botones Finales
     download: "DOWNLOAD RESULT",
@@ -123,6 +124,7 @@ const resources = {
             font_color: "Color Fuente",
             text_outline_color: "Color Borde Letra",
             outline_width: "Grosor Borde Letra",
+            file_name: "mi_avatar_custom.png",
             download: "DESCARGAR RESULTADO",
             footer: "2026",
             seo_description: "Crea fotos de perfil profesionales gratis. Añade bordes geométricos, filtros y texto curvo a tus avatares en segundos.",

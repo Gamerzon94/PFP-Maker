@@ -766,7 +766,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         <button
           onClick={() => {
             const link = document.createElement("a");
-            link.download = "mi_avatar_custom.png";
+            link.download = t("file_name");
             link.href = canvasRef.current?.toDataURL("image/png") || "";
             link.click();
           }}
