@@ -1,108 +1,110 @@
 # 📸 PFP Maker - Professional Profile Picture Editor
 
+🌐 **English** | [Español](./README.es.md)
+
 ![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=TypeScript)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.3-06B6D4?logo=tailwind-css)
 
-**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros y enmarcarlas en 18 formas geométricas con texto curvo o alineado a los bordes.
+**PFP Maker** is a modern, 100% client-side web application built for creating professional profile pictures. Upload images (click, drag & drop, or paste with `Ctrl+V`), control zoom and framing directly with mouse or touch gestures, apply filters, and frame them in 18 geometric shapes with curved or edge-aligned text.
 
-## ✨ Características Principales
+## ✨ Key Features
 
-* **📐 18 Formas Geométricas (Selector Visual SVG):** Círculo, Cuadrado Redondeado (*Squircle*), Cuadrado, Marco Biselado, Arco, Octágono, Hexágono (Horizontal y Vertical), Pentágono, Rombo, Diamante, Diamante Facetado (con líneas interiores), Triángulo (Normal e Invertido), Estrella, Escudo, Corazón y Sello/Insignia (*Badge*).
-* **🖱️ Interacción Directa sobre el Lienzo:**
-  * **Zoom con ruedita del mouse** dirigido hacia el cursor (sin mover el scroll de la página).
-  * **Arrastre con mouse/táctil** para reposicionar la imagen y **pinch-to-zoom** con dos dedos.
-  * **Doble clic** o tecla `0` para auto-centrar, flechas para mover y `+`/`-` para zoom.
-  * **Barra rápida flotante:** Deshacer/Rehacer (`Ctrl+Z` / `Ctrl+Y`), zoom, rotación `±90°` y auto-centrado.
-* **🎨 Edición de Imagen, Fondo y Bordes:**
-  * Rotación libre (`-180°` a `180°`), volteo horizontal y vertical.
-  * Presets de filtros (*Blanco y Negro*, *Sepia*, *Vívido*, *Vintage*, *Frío*, *Cálido*, *Alto Contraste*, *Invertir*, *Desenfoque*) + ajustes finos de Brillo, Contraste, Saturación y Desenfoque.
-  * Fondo interior configurable (**Transparente** o **Color sólido**).
-  * Presets de gradientes de borde en 1 clic + paleta multicolor personalizada.
-* **✍️ Texto Inteligente y Tipografías Autoalojadas:**
-  * Texto curvo proporcional al ancho de cada carácter (con soporte Unicode/emojis) en círculos y sellos, y alineación geométrica exacta a las aristas en polígonos.
-  * **Fuentes autoalojadas bajo demanda (`@fontsource`):** cero peticiones externas a servidores de Google.
-* **👀 Vista Previa en Redes y Exportación Flexible:**
-  * Tira de vista previa en tiempo real a `36px`, `56px` y `80px` en modo oscuro y claro.
-  * Exportación en **PNG**, **WebP** o **JPEG** hasta `1000x1000` y botón para **copiar directamente al portapapeles**.
-* **🔒 Privacidad y Seguridad:** Procesamiento 100% local, validación estricta de imágenes raster (sin SVG, máx. 15 MB) y cabeceras CSP estrictas en `vercel.json`.
+* **📐 18 Geometric Shapes (Visual SVG Picker):** Circle, Rounded Square (*Squircle*), Square, Chamfered Frame, Arch, Octagon, Hexagon (Horizontal & Vertical), Pentagon, Rhombus, Diamond, Faceted Diamond (with interior facet lines), Triangle (Regular & Inverted), Star, Shield, Heart, and Badge Seal.
+* **🖱️ Direct Canvas Interaction:**
+  * **Cursor-centered scroll wheel zoom** (without scrolling the page).
+  * **Mouse/touch drag to pan** and two-finger **pinch-to-zoom**.
+  * **Double-click** or press `0` to auto-center, arrow keys to pan, and `+`/`-` to zoom.
+  * **Floating quick toolbar:** Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), zoom, `±90°` rotation, and auto-center.
+* **🎨 Image, Background & Border Editing:**
+  * Free rotation (`-180°` to `180°`), horizontal flip, and vertical flip.
+  * Filter presets (*Black & White*, *Sepia*, *Vivid*, *Vintage*, *Cool*, *Warm*, *High Contrast*, *Invert*, *Soft Blur*) + fine-tune sliders for Brightness, Contrast, Saturation, and Blur.
+  * Configurable inner background (**Transparent** or **Solid Color**).
+  * One-click border gradient presets + customizable multi-stop color palette.
+* **✍️ Smart Text & Self-Hosted Fonts:**
+  * Character-width proportional curved text (with Unicode/emoji grapheme support) on circles, arches, badges, and rounded V-tips, plus exact geometric edge alignment on polygons.
+  * **On-demand self-hosted fonts (`@fontsource`):** zero external requests to Google servers.
+* **👀 Social Size Preview & Flexible Export:**
+  * Real-time preview strip at `36px`, `56px`, and `80px` in both dark and light UI themes.
+  * Export as **PNG**, **WebP**, or **JPEG** up to `1000x1000` plus one-click **Copy to Clipboard**.
+* **🔒 Privacy & Security:** 100% local processing, strict raster image validation (no SVG, max 15 MB), and strict CSP headers in `vercel.json`.
 
 ## 🛠️ Tech Stack
 
 * **Core:** React 19, TypeScript 6.0, Vite 8.
-* **Compilador:** Rolldown + Oxc (vía `@vitejs/plugin-react`).
-* **Estilos:** Tailwind CSS 4 (vía `@tailwindcss/vite`).
-* **Calidad de Código y Testing:** ESLint 10 (Flat Config), TypeScript-ESLint, Vitest 5 y React Testing Library.
-* **Lógica:** Canvas API (2D Context) + `historyReducer` (`useReducer` con Undo/Redo) + exportación asíncrona con `canvas.toBlob()`.
-* **Utilidades:** `i18next`, `react-i18next`, `i18next-browser-languagedetector`, `@fontsource/*`.
+* **Compiler:** Rolldown + Oxc (via `@vitejs/plugin-react`).
+* **Styling:** Tailwind CSS 4 (via `@tailwindcss/vite`).
+* **Code Quality & Testing:** ESLint 10 (Flat Config), TypeScript-ESLint, Vitest 5, and React Testing Library.
+* **Architecture:** Canvas 2D API + `historyReducer` (`useReducer` with Undo/Redo) + asynchronous export via `canvas.toBlob()`.
+* **Utilities:** `i18next`, `react-i18next`, `i18next-browser-languagedetector`, `@fontsource/*`.
 
-## 🚀 Instalación y Uso
+## 🚀 Getting Started
 
-1. **Clonar el repositorio**
+1. **Clone the repository**
    ```bash
    git clone https://github.com/Gamerzon94/PFP-Maker.git
    cd PFP-Maker
    ```
 
-2. **Instalar dependencias**
+2. **Install dependencies**
    ```bash
    npm install
    ```
 
-3. **Correr el servidor de desarrollo**
+3. **Run the development server**
    ```bash
    npm run dev
    ```
 
-4. **Verificar calidad de código y pruebas**
+4. **Run code quality checks & tests**
    ```bash
    npm run lint
    npx tsc -b --noEmit
    npm test
    ```
 
-5. **Construir para producción**
+5. **Build for production**
    ```bash
    npm run build
    ```
 
-## 📂 Estructura del Proyecto
+## 📂 Project Structure
 
 ```text
 src/
 ├── components/
-│   ├── ImageEditor.tsx            # Re-export público
-│   ├── LanguageSelector.tsx       # Selector EN/ES accesible
+│   ├── ImageEditor.tsx            # Public re-export
+│   ├── LanguageSelector.tsx       # Accessible EN/ES language switcher
 │   └── editor/
-│       ├── ImageEditor.tsx        # Orquestador (Undo/Redo, Ctrl+V, exportación)
-│       ├── ShapePicker.tsx        # Selector visual SVG de 18 formas
+│       ├── ImageEditor.tsx        # Orchestrator (Undo/Redo, Ctrl+V, export)
+│       ├── ShapePicker.tsx        # Visual SVG picker for 18 shapes
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
 │       ├── BorderPanel.tsx
 │       ├── TextPanel.tsx
-│       └── CanvasPreview.tsx      # Zoom con ruedita, pan, pinch, barra rápida y previews
+│       └── CanvasPreview.tsx      # Wheel zoom, pan, pinch, quick toolbar & previews
 ├── locales/
-│   ├── en.ts                      # Traducciones base (fuente de tipos)
-│   └── es.ts                      # Traducciones ES verificadas en compilación
+│   ├── en.ts                      # Base translations (source of truth for keys)
+│   └── es.ts                      # Spanish translations type-checked at compile time
 ├── pages/
-│   └── EditorPage.tsx             # Layout principal y metadatos nativos React 19
+│   └── EditorPage.tsx             # Main layout and native React 19 metadata
 ├── state/
-│   ├── editorReducer.ts           # Estado del editor
-│   └── historyReducer.ts          # Historial Undo/Redo con coalescing
+│   ├── editorReducer.ts           # Editor state reducer
+│   └── historyReducer.ts          # Undo/Redo history with coalescing
 ├── utils/
-│   ├── shapes.ts                  # Geometría pura y texto para 18 formas
-│   ├── presets.ts                 # Presets de filtros y gradientes
-│   ├── canvasRenderer.ts          # Renderizado puro del Canvas 2D
-│   ├── fileValidation.ts          # Validación MIME raster y tamaño máximo
-│   └── fontLoader.ts              # Carga bajo demanda de @fontsource/*
-├── i18n.ts                        # Configuración de i18next
-└── main.tsx                       # Punto de entrada
+│   ├── shapes.ts                  # Pure geometry and text layout for 18 shapes
+│   ├── presets.ts                 # Filter and gradient presets
+│   ├── canvasRenderer.ts          # Pure Canvas 2D renderer
+│   ├── fileValidation.ts          # Raster MIME & file size validation
+│   └── fontLoader.ts              # On-demand @fontsource/* loader
+├── i18n.ts                        # i18next configuration
+└── main.tsx                       # Entry point
 ```
 
-## 📄 Licencia
+## 📄 License
 
-Este proyecto está licenciado bajo la **Apache License, Version 2.0.** Consulta el archivo `LICENSE` en la raíz del repositorio para más detalles.
+This project is licensed under the **Apache License, Version 2.0.** See the `LICENSE` file in the repository root for details.
 
 ---
-Desarrollado por **Adrián Gómez Anríquez • [Gamerzon94](https://github.com/Gamerzon94)**
+Developed by **Adrián Gómez Anríquez • [Gamerzon94](https://github.com/Gamerzon94)**
