@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { SHAPE_LIST, type Shape } from "@/utils/shapes";
 
@@ -9,6 +9,7 @@ interface ShapePickerProps {
 
 export const ShapePicker: React.FC<ShapePickerProps> = ({ value, onChange }) => {
   const { t } = useTranslation();
+  const maskPrefix = useId();
 
   return (
     <div className="space-y-1.5">
@@ -20,11 +21,12 @@ export const ShapePicker: React.FC<ShapePickerProps> = ({ value, onChange }) => 
       <div
         role="radiogroup"
         aria-label={t("shape")}
-        className="grid grid-cols-7 gap-1.5"
+        className="grid grid-cols-6 gap-1.5"
       >
         {SHAPE_LIST.map((item) => {
           const isSelected = value === item.id;
           const label = t(item.id);
+          const maskId = `${maskPrefix}-${item.id}`;
           return (
             <button
               key={item.id}
@@ -46,7 +48,26 @@ export const ShapePicker: React.FC<ShapePickerProps> = ({ value, onChange }) => 
                 fill="currentColor"
                 aria-hidden="true"
               >
-                <path d={item.svgPath} />
+                {item.innerSvgPath ? (
+                  <>
+                    <defs>
+                      <mask id={maskId}>
+                        <rect width="24" height="24" fill="white" />
+                        <path
+                          d={item.innerSvgPath}
+                          fill="none"
+                          stroke="black"
+                          strokeWidth="1.35"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </mask>
+                    </defs>
+                    <path d={item.svgPath} mask={`url(#${maskId})`} />
+                  </>
+                ) : (
+                  <path d={item.svgPath} />
+                )}
               </svg>
             </button>
           );

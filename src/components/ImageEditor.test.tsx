@@ -59,6 +59,16 @@ describe("ImageEditor", () => {
 
     fireEvent.click(redoBtn);
     expect(heartOption).toHaveAttribute("aria-checked", "true");
+
+    const facetedDiamondOption = screen.getByRole("radio", {
+      name: "Faceted Diamond",
+    });
+    fireEvent.click(facetedDiamondOption);
+    expect(facetedDiamondOption).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(undoBtn);
+    expect(facetedDiamondOption).toHaveAttribute("aria-checked", "false");
+    expect(heartOption).toHaveAttribute("aria-checked", "true");
   });
 
   it("updates export format label on the download button and resets controls on TOTAL RESET", () => {

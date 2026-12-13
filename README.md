@@ -5,11 +5,11 @@
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.3-06B6D4?logo=tailwind-css)
 
-**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros y enmarcarlas en 14 formas geométricas con texto curvo o alineado a los bordes.
+**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros y enmarcarlas en 18 formas geométricas con texto curvo o alineado a los bordes.
 
 ## ✨ Características Principales
 
-* **📐 14 Formas Geométricas (Selector Visual SVG):** Círculo, Cuadrado Redondeado (*Squircle*), Cuadrado, Octágono, Hexágono (Horizontal y Vertical), Pentágono, Diamante, Triángulo (Normal e Invertido), Estrella, Escudo, Corazón y Sello/Insignia (*Badge*).
+* **📐 18 Formas Geométricas (Selector Visual SVG):** Círculo, Cuadrado Redondeado (*Squircle*), Cuadrado, Marco Biselado, Arco, Octágono, Hexágono (Horizontal y Vertical), Pentágono, Rombo, Diamante, Diamante Facetado (con líneas interiores), Triángulo (Normal e Invertido), Estrella, Escudo, Corazón y Sello/Insignia (*Badge*).
 * **🖱️ Interacción Directa sobre el Lienzo:**
   * **Zoom con ruedita del mouse** dirigido hacia el cursor (sin mover el scroll de la página).
   * **Arrastre con mouse/táctil** para reposicionar la imagen y **pinch-to-zoom** con dos dedos.
@@ -76,7 +76,7 @@ src/
 │   ├── LanguageSelector.tsx       # Selector EN/ES accesible
 │   └── editor/
 │       ├── ImageEditor.tsx        # Orquestador (Undo/Redo, Ctrl+V, exportación)
-│       ├── ShapePicker.tsx        # Selector visual SVG de 14 formas
+│       ├── ShapePicker.tsx        # Selector visual SVG de 18 formas
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
 │       ├── BorderPanel.tsx
@@ -91,7 +91,7 @@ src/
 │   ├── editorReducer.ts           # Estado del editor
 │   └── historyReducer.ts          # Historial Undo/Redo con coalescing
 ├── utils/
-│   ├── shapes.ts                  # Geometría pura y texto para 14 formas
+│   ├── shapes.ts                  # Geometría pura y texto para 18 formas
 │   ├── presets.ts                 # Presets de filtros y gradientes
 │   ├── canvasRenderer.ts          # Renderizado puro del Canvas 2D
 │   ├── fileValidation.ts          # Validación MIME raster y tamaño máximo

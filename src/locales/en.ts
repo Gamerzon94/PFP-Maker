@@ -54,11 +54,15 @@ export const en = {
   circle: "Circle",
   squircle: "Rounded Square",
   square: "Square",
+  chamfer: "Chamfered Frame",
+  arch: "Arch",
   octagon: "Octagon",
   hexagon: "Hexagon",
   hexagonVertical: "Vertical Hexagon",
   pentagon: "Pentagon",
-  diamond: "Diamond",
+  diamond: "Rhombus",
+  gem: "Diamond",
+  gemFaceted: "Faceted Diamond",
   triangle: "Triangle",
   triangleInverted: "Inverted Triangle",
   star: "Star",
@@ -148,9 +152,9 @@ export const en = {
   seo_feature1_title: "Total Privacy",
   seo_feature1_desc:
     "Your photos are processed locally in your browser. They are never uploaded to any server.",
-  seo_feature2_title: "14 Geometric Shapes",
+  seo_feature2_title: "18 Geometric Shapes",
   seo_feature2_desc:
-    "Choose from circles, squircles, hexagons, shields, hearts, badges, and more to stand out on LinkedIn, Discord, or Instagram.",
+    "Choose from circles, squircles, arches, faceted diamonds, hexagons, shields, hearts, badges, and more to stand out on LinkedIn, Discord, or Instagram.",
   seo_feature3_title: "High-Quality Export",
   seo_feature3_desc:
     "Download or copy your avatars in PNG, WebP, or JPEG up to 1000x1000 pixels ready to use.",

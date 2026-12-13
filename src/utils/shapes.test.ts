@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   computeEdgeTextTransform,
+  createShapeInnerLinesPath,
   createShapePath,
   drawCircularText,
   drawShapeTexts,
@@ -21,6 +22,7 @@ function createMockContext() {
     save: vi.fn(),
     restore: vi.fn(),
     translate: vi.fn(),
+    scale: vi.fn(),
     rotate: vi.fn(),
     fillText: vi.fn(),
     strokeText: vi.fn(),
@@ -33,15 +35,15 @@ function createMockContext() {
 }
 
 describe("shapes geometry and text layout", () => {
-  it("builds valid non-empty paths for all 14 shapes without duplicate polygon vertices", () => {
-    expect(SHAPE_LIST).toHaveLength(14);
+  it("builds valid non-empty paths for all 18 shapes without duplicate polygon vertices", () => {
+    expect(SHAPE_LIST).toHaveLength(18);
 
     for (const def of SHAPE_LIST) {
       const ctx = createMockContext();
       createShapePath(ctx as unknown as CanvasRenderingContext2D, def.id, 400);
       expect(ctx.beginPath).toHaveBeenCalledTimes(1);
 
-      if (def.id === "pentagon") {
+      if (def.id === "pentagon" || def.id === "gem" || def.id === "gemFaceted") {
         expect(ctx.moveTo).toHaveBeenCalledTimes(1);
         expect(ctx.lineTo).toHaveBeenCalledTimes(4);
         expect(ctx.closePath).toHaveBeenCalledTimes(1);
@@ -49,15 +51,53 @@ describe("shapes geometry and text layout", () => {
         expect(ctx.moveTo).toHaveBeenCalledTimes(1);
         expect(ctx.lineTo).toHaveBeenCalledTimes(5);
         expect(ctx.closePath).toHaveBeenCalledTimes(1);
-      } else if (def.id === "octagon") {
+      } else if (def.id === "octagon" || def.id === "chamfer") {
         expect(ctx.moveTo).toHaveBeenCalledTimes(1);
         expect(ctx.lineTo).toHaveBeenCalledTimes(7);
+        expect(ctx.closePath).toHaveBeenCalledTimes(1);
+      } else if (def.id === "arch") {
+        expect(ctx.arc).toHaveBeenCalledTimes(1);
+        expect(ctx.lineTo).toHaveBeenCalledTimes(2);
         expect(ctx.closePath).toHaveBeenCalledTimes(1);
       } else if (def.id === "star") {
         // 10 vertices total: 1 moveTo + 9 lineTo (no zero-length duplicate start)
         expect(ctx.moveTo).toHaveBeenCalledTimes(1);
         expect(ctx.lineTo).toHaveBeenCalledTimes(9);
         expect(ctx.closePath).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it("traces interior facet segments within bounds only for gemFaceted", () => {
+    for (const def of SHAPE_LIST) {
+      const ctx = createMockContext();
+      const hasInner = createShapeInnerLinesPath(
+        ctx as unknown as CanvasRenderingContext2D,
+        def.id,
+        400
+      );
+
+      if (def.id === "gemFaceted") {
+        expect(hasInner).toBe(true);
+        expect(ctx.beginPath).toHaveBeenCalledTimes(1);
+        expect(ctx.moveTo).toHaveBeenCalledTimes(7);
+        expect(ctx.lineTo).toHaveBeenCalledTimes(7);
+
+        const allCoords = [
+          ...(ctx.moveTo.mock.calls as Array<[number, number]>),
+          ...(ctx.lineTo.mock.calls as Array<[number, number]>),
+        ];
+        for (const [x, y] of allCoords) {
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(400);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y).toBeLessThanOrEqual(400);
+        }
+      } else {
+        expect(hasInner).toBe(false);
+        expect(ctx.beginPath).not.toHaveBeenCalled();
+        expect(ctx.moveTo).not.toHaveBeenCalled();
+        expect(ctx.lineTo).not.toHaveBeenCalled();
       }
     }
   });
@@ -251,5 +291,150 @@ describe("shapes geometry and text layout", () => {
         11
       );
     }
+  });
+
+  it("places gem, gemFaceted, and triangleInverted bottom text centered around the lower tip like shield", () => {
+    const style = {
+      fillStyle: "#fff",
+      strokeStyle: "#000",
+      outlineWidth: 0,
+      fontSize: 24,
+    };
+
+    for (const shapeId of ["gem", "gemFaceted"] as const) {
+      // Short top text stays centered on the upper table without scaling
+      const topCtx = createMockContext();
+      drawShapeTexts(
+        topCtx as unknown as CanvasRenderingContext2D,
+        shapeId,
+        400,
+        20,
+        "VIP",
+        "",
+        style
+      );
+      const topPos = topCtx.translate.mock.calls[0] as [number, number];
+      expect(topPos[0]).toBeCloseTo(0);
+      expect(topPos[1]).toBeCloseTo(-148);
+      expect(topCtx.scale).not.toHaveBeenCalled();
+
+      // Long top text scales down uniformly so it never overflows the diamond crown
+      const longTopCtx = createMockContext();
+      drawShapeTexts(
+        longTopCtx as unknown as CanvasRenderingContext2D,
+        shapeId,
+        400,
+        20,
+        "DIAMOND MEMBER EDITION 2026",
+        "",
+        style
+      );
+      expect(longTopCtx.scale).toHaveBeenCalledTimes(1);
+      const [scaleX, scaleY] = longTopCtx.scale.mock.calls[0] as [
+        number,
+        number,
+      ];
+      expect(scaleX).toBeGreaterThan(0);
+      expect(scaleX).toBeLessThan(1);
+      expect(scaleY).toBeCloseTo(scaleX);
+    }
+
+    // Centered, symmetric shield-like arch around the bottom tip for gem, gemFaceted, and triangleInverted
+    for (const shapeId of [
+      "gem",
+      "gemFaceted",
+      "triangleInverted",
+      "shield",
+    ] as const) {
+      for (const margin of [20, 33]) {
+        const botCtx = createMockContext();
+        drawShapeTexts(
+          botCtx as unknown as CanvasRenderingContext2D,
+          shapeId,
+          400,
+          margin,
+          "",
+          "normandia",
+          style
+        );
+
+        const positions = botCtx.translate.mock.calls as Array<
+          [number, number]
+        >;
+        const angles = botCtx.rotate.mock.calls.map((c) => c[0] as number);
+        expect(positions).toHaveLength("normandia".length);
+
+        // Strictly left-to-right with clean inter-glyph separation
+        for (let i = 1; i < positions.length; i++) {
+          const [prevX, prevY] = positions[i - 1];
+          const [currX, currY] = positions[i];
+          expect(currX).toBeGreaterThan(prevX);
+          expect(
+            Math.hypot(currX - prevX, currY - prevY)
+          ).toBeGreaterThanOrEqual(11);
+        }
+
+        // Middle glyph ('a') sits centered horizontally near the lower border tip
+        const midIdx = Math.floor(positions.length / 2);
+        expect(Math.abs(positions[midIdx][0])).toBeLessThan(2);
+        expect(Math.abs(angles[midIdx])).toBeLessThan(0.08);
+        expect(positions[midIdx][1]).toBeGreaterThan(95);
+        expect(positions[midIdx][1]).toBeLessThan(175);
+
+        // Mirror symmetry: left and right halves balance without asymmetric gaps
+        for (let i = 0; i < midIdx; i++) {
+          const left = positions[i];
+          const right = positions[positions.length - 1 - i];
+          expect(left[0] + right[0]).toBeCloseTo(0, 1);
+          expect(left[1] - right[1]).toBeCloseTo(0, 1);
+        }
+      }
+    }
+  });
+
+  it("lays out arch and chamfer texts along their borders and fits long flat labels", () => {
+    const style = {
+      fillStyle: "#fff",
+      strokeStyle: "#000",
+      outlineWidth: 0,
+      fontSize: 24,
+    };
+
+    // Arch: curved top text + flat bottom text
+    const archCtx = createMockContext();
+    drawShapeTexts(
+      archCtx as unknown as CanvasRenderingContext2D,
+      "arch",
+      400,
+      20,
+      "TOP",
+      "BOTTOM",
+      style
+    );
+    expect(archCtx.rotate).toHaveBeenCalledTimes(4); // 3 top letters + 1 flat bottom
+    const archBottomPos = archCtx.translate.mock.calls.at(-1) as [
+      number,
+      number,
+    ];
+    expect(archBottomPos[0]).toBeCloseTo(0);
+    expect(archBottomPos[1]).toBeCloseTo(180);
+
+    // Chamfer: flat top & bottom texts, long label scales cleanly within the flat strip
+    const chamferCtx = createMockContext();
+    drawShapeTexts(
+      chamferCtx as unknown as CanvasRenderingContext2D,
+      "chamfer",
+      400,
+      20,
+      "SUPER LONG CYBER FRAME LABEL 2026",
+      "OK",
+      style
+    );
+    const [topPos, botPos] = chamferCtx.translate.mock.calls as Array<
+      [number, number]
+    >;
+    expect(topPos).toEqual([0, -180]);
+    expect(botPos).toEqual([0, 180]);
+    expect(chamferCtx.scale).toHaveBeenCalledTimes(1);
   });
 });

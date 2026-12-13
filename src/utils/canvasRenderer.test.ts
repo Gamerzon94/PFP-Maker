@@ -36,6 +36,7 @@ function createRenderMockContext() {
     strokeStyle: "",
     fillStyle: "",
     lineWidth: 1,
+    lineCap: "butt",
     lineJoin: "miter",
     font: "",
     textAlign: "start",
@@ -109,5 +110,84 @@ describe("canvasRenderer utilities", () => {
     expect(mockCtx.drawImage).toHaveBeenCalledTimes(1);
     expect(mockCtx.font).toBe('bold 24px "Dancing Script"');
     expect(mockCtx.fillText).toHaveBeenCalledWith("A🔥", 0, 0);
+  });
+
+  it("draws gemFaceted interior lines with capped thickness before outer border and text", () => {
+    const events: string[] = [];
+    const strokeWidths: number[] = [];
+    const mockCtx = createRenderMockContext();
+
+    mockCtx.stroke.mockImplementation(() => {
+      strokeWidths.push(mockCtx.lineWidth);
+      events.push(strokeWidths.length === 1 ? "inner-stroke" : "outer-stroke");
+    });
+    mockCtx.fillText.mockImplementation(() => {
+      events.push("text");
+    });
+
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const img = { naturalWidth: 600, naturalHeight: 600 } as HTMLImageElement;
+
+    const state = {
+      ...createInitialEditorState(400),
+      shape: "gemFaceted" as const,
+      borderWidth: 120,
+      borderOpacity: 1,
+      textTop: "VIP",
+      textBottom: "PRO",
+    };
+
+    renderAvatar(canvas, img, state);
+
+    expect(mockCtx.stroke).toHaveBeenCalledTimes(2);
+    // Interior lineWidth is capped at size * 0.02 (8px for 400px canvas) even at max borderWidth=120
+    expect(strokeWidths[0]).toBeCloseTo(8);
+    expect(strokeWidths[1]).toBe(240);
+    // Strict layering: interior facets -> outer border -> text on top
+    expect(events[0]).toBe("inner-stroke");
+    expect(events[1]).toBe("outer-stroke");
+    expect(events.slice(2).every((e) => e === "text")).toBe(true);
+    expect(events.length).toBeGreaterThan(2);
+  });
+
+  it("uses subtle interior opacity on single-color borders and hides facets when borderWidth is 0", () => {
+    const strokeStyles: string[] = [];
+    const mockCtx = createRenderMockContext();
+    mockCtx.stroke.mockImplementation(() => {
+      strokeStyles.push(String(mockCtx.strokeStyle));
+    });
+
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const img = { naturalWidth: 400, naturalHeight: 400 } as HTMLImageElement;
+
+    renderAvatar(canvas, img, {
+      ...createInitialEditorState(400),
+      shape: "gemFaceted",
+      borderWidth: 30,
+      borderOpacity: 1,
+      colors: [{ id: "c1", hex: "#ffffff" }],
+    });
+
+    expect(strokeStyles).toEqual([
+      "rgba(255, 255, 255, 0.85)",
+      "rgba(255, 255, 255, 1)",
+    ]);
+
+    // When borderWidth is 0, neither interior facets nor outer border are stroked
+    mockCtx.stroke.mockClear();
+    renderAvatar(canvas, img, {
+      ...createInitialEditorState(400),
+      shape: "gemFaceted",
+      borderWidth: 0,
+    });
+    expect(mockCtx.stroke).not.toHaveBeenCalled();
   });
 });

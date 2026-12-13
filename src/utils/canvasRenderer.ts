@@ -1,8 +1,16 @@
-import type { EditorState } from "@/state/editorReducer";
+import type { ColorStop, EditorState } from "@/state/editorReducer";
 import { buildCanvasFilter } from "@/utils/presets";
-import { createShapePath, drawShapeTexts } from "@/utils/shapes";
+import {
+  createShapeInnerLinesPath,
+  createShapePath,
+  drawShapeTexts,
+} from "@/utils/shapes";
 
-export { createShapePath, splitGraphemes } from "@/utils/shapes";
+export {
+  createShapeInnerLinesPath,
+  createShapePath,
+  splitGraphemes,
+} from "@/utils/shapes";
 
 const HEX_6_REGEX = /^#([0-9a-fA-F]{6})$/;
 const HEX_3_REGEX = /^#([0-9a-fA-F]{3})$/;
@@ -40,6 +48,33 @@ export function buildCanvasFont(
 ): string {
   const safeFamily = fontFamily.replaceAll('"', "");
   return `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${fontSize}px "${safeFamily}"`;
+}
+
+function createBorderStrokeStyle(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  colors: readonly ColorStop[],
+  opacity: number,
+  gradientAngle: number
+): string | CanvasGradient {
+  if (colors.length === 1) {
+    return hexToRGBA(colors[0].hex, opacity);
+  }
+
+  const angleRad = (gradientAngle * Math.PI) / 180;
+  const x1 = size / 2 - (size / 2) * Math.cos(angleRad);
+  const y1 = size / 2 - (size / 2) * Math.sin(angleRad);
+  const x2 = size / 2 + (size / 2) * Math.cos(angleRad);
+  const y2 = size / 2 + (size / 2) * Math.sin(angleRad);
+
+  const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+  colors.forEach((stop, i) => {
+    grad.addColorStop(
+      i / (colors.length - 1),
+      hexToRGBA(stop.hex, opacity)
+    );
+  });
+  return grad;
 }
 
 export function renderAvatar(
@@ -100,31 +135,35 @@ export function renderAvatar(
   ctx.drawImage(imgElement, -finalW / 2, -finalH / 2, finalW, finalH);
   ctx.restore();
 
-  // 2. Border layer
+  // 2. Border layer (+ decorative interior facet lines if applicable)
   if (state.borderWidth > 0 && state.colors.length > 0) {
     ctx.save();
     createShapePath(ctx, state.shape, s);
     ctx.clip();
 
-    if (state.colors.length === 1) {
-      ctx.strokeStyle = hexToRGBA(state.colors[0].hex, state.borderOpacity);
-    } else {
-      const angleRad = (state.gradientAngle * Math.PI) / 180;
-      const x1 = s / 2 - (s / 2) * Math.cos(angleRad);
-      const y1 = s / 2 - (s / 2) * Math.sin(angleRad);
-      const x2 = s / 2 + (s / 2) * Math.cos(angleRad);
-      const y2 = s / 2 + (s / 2) * Math.sin(angleRad);
-
-      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-      state.colors.forEach((stop, i) => {
-        grad.addColorStop(
-          i / (state.colors.length - 1),
-          hexToRGBA(stop.hex, state.borderOpacity)
-        );
-      });
-      ctx.strokeStyle = grad;
+    // 2a. Interior decorative lines (drawn first so outer border joins cleanly on top)
+    if (createShapeInnerLinesPath(ctx, state.shape, s)) {
+      ctx.strokeStyle = createBorderStrokeStyle(
+        ctx,
+        s,
+        state.colors,
+        state.borderOpacity * 0.85,
+        state.gradientAngle
+      );
+      ctx.lineWidth = Math.max(1.5, Math.min(state.borderWidth * 0.22, s * 0.02));
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
     }
 
+    // 2b. Outer border frame
+    ctx.strokeStyle = createBorderStrokeStyle(
+      ctx,
+      s,
+      state.colors,
+      state.borderOpacity,
+      state.gradientAngle
+    );
     ctx.lineWidth = state.borderWidth * 2;
     ctx.lineJoin = "round";
     createShapePath(ctx, state.shape, s);

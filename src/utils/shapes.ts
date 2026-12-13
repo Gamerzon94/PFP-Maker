@@ -2,11 +2,15 @@ export type Shape =
   | "circle"
   | "squircle"
   | "square"
+  | "chamfer"
+  | "arch"
   | "octagon"
   | "hexagon"
   | "hexagonVertical"
   | "pentagon"
   | "diamond"
+  | "gem"
+  | "gemFaceted"
   | "triangle"
   | "triangleInverted"
   | "star"
@@ -29,7 +33,23 @@ export interface TextStyle {
 export interface ShapeDefinition {
   id: Shape;
   svgPath: string;
+  innerSvgPath?: string;
 }
+
+const GEM_COORDS = {
+  topLeft: { x: 0.24, y: 0.08 },
+  topRight: { x: 0.76, y: 0.08 },
+  topMid: { x: 0.5, y: 0.08 },
+  midRight: { x: 0.96, y: 0.36 },
+  bottom: { x: 0.5, y: 0.95 },
+  midLeft: { x: 0.04, y: 0.36 },
+  girdleLeft: { x: 0.32, y: 0.36 },
+  girdleRight: { x: 0.68, y: 0.36 },
+} as const;
+
+const GEM_SVG_PATH = "M6.2 3H17.8L22 9L12 21.5L2 9Z";
+const GEM_FACETED_INNER_SVG_PATH =
+  "M2 9H22M6.2 3L8.4 9L12 3L15.6 9L17.8 3M8.4 9L12 21.5L15.6 9";
 
 export const SHAPE_LIST: readonly ShapeDefinition[] = [
   { id: "circle", svgPath: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z" },
@@ -38,11 +58,22 @@ export const SHAPE_LIST: readonly ShapeDefinition[] = [
     svgPath: "M6.5 2h11A4.5 4.5 0 0 1 22 6.5v11a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 17.5v-11A4.5 4.5 0 0 1 6.5 2Z",
   },
   { id: "square", svgPath: "M3 3h18v18H3Z" },
+  {
+    id: "chamfer",
+    svgPath: "M5.6 2H18.4L22 5.6V18.4L18.4 22H5.6L2 18.4V5.6Z",
+  },
+  { id: "arch", svgPath: "M2 12a10 10 0 0 1 20 0V22H2Z" },
   { id: "octagon", svgPath: "M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86Z" },
   { id: "hexagon", svgPath: "M22 12L17 20.66H7L2 12L7 3.34H17Z" },
   { id: "hexagonVertical", svgPath: "M12 2L20.66 7V17L12 22L3.34 17V7Z" },
   { id: "pentagon", svgPath: "M12 2L21.51 8.91L17.88 20.09H6.12L2.49 8.91Z" },
   { id: "diamond", svgPath: "M12 2L22 12L12 22L2 12Z" },
+  { id: "gem", svgPath: GEM_SVG_PATH },
+  {
+    id: "gemFaceted",
+    svgPath: GEM_SVG_PATH,
+    innerSvgPath: GEM_FACETED_INNER_SVG_PATH,
+  },
   { id: "triangle", svgPath: "M12 2L22 21H2Z" },
   { id: "triangleInverted", svgPath: "M2 3H22L12 22Z" },
   {
@@ -136,6 +167,28 @@ export function createShapePath(
       break;
     }
 
+    case "chamfer": {
+      const cut = size * 0.18;
+      tracePolygon(c, [
+        { x: cut, y: 0 },
+        { x: size - cut, y: 0 },
+        { x: size, y: cut },
+        { x: size, y: size - cut },
+        { x: size - cut, y: size },
+        { x: cut, y: size },
+        { x: 0, y: size - cut },
+        { x: 0, y: cut },
+      ]);
+      break;
+    }
+
+    case "arch":
+      c.arc(half, half, half, Math.PI, 0, false);
+      c.lineTo(size, size);
+      c.lineTo(0, size);
+      c.closePath();
+      break;
+
     case "octagon": {
       const pts = regularPolygonPoints(8, half, Math.PI / 8, half, half);
       tracePolygon(c, pts);
@@ -166,6 +219,17 @@ export function createShapePath(
         { x: size, y: half },
         { x: half, y: size },
         { x: 0, y: half },
+      ]);
+      break;
+
+    case "gem":
+    case "gemFaceted":
+      tracePolygon(c, [
+        { x: GEM_COORDS.topLeft.x * size, y: GEM_COORDS.topLeft.y * size },
+        { x: GEM_COORDS.topRight.x * size, y: GEM_COORDS.topRight.y * size },
+        { x: GEM_COORDS.midRight.x * size, y: GEM_COORDS.midRight.y * size },
+        { x: GEM_COORDS.bottom.x * size, y: GEM_COORDS.bottom.y * size },
+        { x: GEM_COORDS.midLeft.x * size, y: GEM_COORDS.midLeft.y * size },
       ]);
       break;
 
@@ -285,6 +349,45 @@ export function createShapePath(
   }
 }
 
+/**
+ * Traces decorative interior lines (e.g., diamond facets) for shapes that
+ * include them. Returns `true` when an interior path was created.
+ */
+export function createShapeInnerLinesPath(
+  c: CanvasRenderingContext2D,
+  shape: Shape,
+  size: number
+): boolean {
+  if (shape !== "gemFaceted") return false;
+
+  const p = (pt: Point): Point => ({ x: pt.x * size, y: pt.y * size });
+  const tl = p(GEM_COORDS.topLeft);
+  const tr = p(GEM_COORDS.topRight);
+  const tm = p(GEM_COORDS.topMid);
+  const mr = p(GEM_COORDS.midRight);
+  const b = p(GEM_COORDS.bottom);
+  const ml = p(GEM_COORDS.midLeft);
+  const gl = p(GEM_COORDS.girdleLeft);
+  const gr = p(GEM_COORDS.girdleRight);
+
+  const segments: ReadonlyArray<readonly [Point, Point]> = [
+    [ml, mr], // Horizontal girdle
+    [tl, gl], // Left crown facet
+    [tr, gr], // Right crown facet
+    [gl, tm], // Center-left crown facet
+    [gr, tm], // Center-right crown facet
+    [gl, b], // Left pavilion facet
+    [gr, b], // Right pavilion facet
+  ];
+
+  c.beginPath();
+  for (const [from, to] of segments) {
+    c.moveTo(from.x, from.y);
+    c.lineTo(to.x, to.y);
+  }
+  return true;
+}
+
 export function normalizeReadableAngle(angleRad: number): number {
   let a = angleRad;
   while (a > Math.PI / 2) a -= Math.PI;
@@ -318,6 +421,26 @@ export function sampleCubicBezier(
         3 * mt2 * t * p1.y +
         3 * mt * t2 * p2.y +
         t2 * t * p3.y,
+    });
+  }
+  return pts;
+}
+
+export function sampleQuadraticBezier(
+  p0: Point,
+  p1: Point,
+  p2: Point,
+  steps: number,
+  tStart = 0,
+  tEnd = 1
+): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = tStart + (tEnd - tStart) * (i / steps);
+    const mt = 1 - t;
+    pts.push({
+      x: mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+      y: mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y,
     });
   }
   return pts;
@@ -360,33 +483,185 @@ function smoothPolylineChaikin(points: Point[], iterations: number): Point[] {
   return current;
 }
 
+function intersectSegments(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point
+): Point | null {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denom = abx * cdy - aby * cdx;
+  if (Math.abs(denom) < 1e-9) return null;
+
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const t = (acx * cdy - acy * cdx) / denom;
+  const u = (acx * aby - acy * abx) / denom;
+  if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+    return { x: a.x + t * abx, y: a.y + t * aby };
+  }
+  return null;
+}
+
 /**
  * Removes self-intersecting cusp loops that occur when offsetting a sharp
- * concave corner inward on a left-to-right curve.
+ * concave corner inward on a left-to-right curve, replacing the loop with
+ * the exact segment intersection point so symmetric curves stay symmetric.
  */
 function trimOffsetCusps(points: Point[]): Point[] {
   if (points.length < 3) return points;
 
   const trimmed: Point[] = [points[0]];
   for (let i = 1; i < points.length; i++) {
-    const pt = points[i];
-    const last = trimmed[trimmed.length - 1];
-    // Discard points that fold backward in X (cusp self-intersection)
-    if (pt.x < last.x) {
-      while (trimmed.length > 1 && trimmed[trimmed.length - 1].x > pt.x) {
-        trimmed.pop();
+    const prevRaw = points[i - 1];
+    const curr = points[i];
+
+    // Check if the incoming segment crosses an earlier non-adjacent segment in `trimmed`
+    let intersected = false;
+    for (let j = trimmed.length - 1; j >= 1; j--) {
+      if (trimmed[j] === prevRaw) continue;
+      const hit = intersectSegments(trimmed[j - 1], trimmed[j], prevRaw, curr);
+      if (hit) {
+        trimmed.splice(j);
+        if (
+          Math.hypot(
+            hit.x - trimmed[trimmed.length - 1].x,
+            hit.y - trimmed[trimmed.length - 1].y
+          ) > 0.5
+        ) {
+          trimmed.push(hit);
+        }
+        if (
+          curr.x >= trimmed[trimmed.length - 1].x &&
+          Math.hypot(
+            curr.x - trimmed[trimmed.length - 1].x,
+            curr.y - trimmed[trimmed.length - 1].y
+          ) > 0.5
+        ) {
+          trimmed.push(curr);
+        }
+        intersected = true;
+        break;
       }
     }
-    if (
-      Math.hypot(
-        pt.x - trimmed[trimmed.length - 1].x,
-        pt.y - trimmed[trimmed.length - 1].y
-      ) > 0.5
-    ) {
-      trimmed.push(pt);
+    if (intersected) continue;
+
+    // Fallback monotonic guard when a cusp folds back without an explicit crossing
+    const last = trimmed[trimmed.length - 1];
+    if (curr.x < last.x) {
+      continue;
+    }
+    if (Math.hypot(curr.x - last.x, curr.y - last.y) > 0.5) {
+      trimmed.push(curr);
     }
   }
   return trimmed.length >= 2 ? trimmed : points;
+}
+
+/**
+ * Renders graphemes centered along an already-offset left-to-right curve with
+ * smooth arc-length tangents and symmetric curvature-aware inter-character gaps.
+ */
+function renderTextAlongCurve(
+  ctx: CanvasRenderingContext2D,
+  curvePoints: readonly Point[],
+  text: string,
+  style: TextStyle
+): void {
+  if (!text || curvePoints.length < 2) return;
+  const graphemes = splitGraphemes(text);
+  if (graphemes.length === 0) return;
+
+  const cumLen: number[] = [0];
+  for (let i = 1; i < curvePoints.length; i++) {
+    const segLen = Math.hypot(
+      curvePoints[i].x - curvePoints[i - 1].x,
+      curvePoints[i].y - curvePoints[i - 1].y
+    );
+    cumLen.push(cumLen[i - 1] + segLen);
+  }
+
+  const totalLength = cumLen[cumLen.length - 1];
+  if (totalLength <= 0) return;
+
+  const samplePointAtDistance = (dist: number): Point => {
+    const clamped = Math.min(totalLength, Math.max(0, dist));
+    let seg = 1;
+    while (seg < cumLen.length - 1 && cumLen[seg] < clamped) {
+      seg++;
+    }
+    const segStart = cumLen[seg - 1];
+    const segEnd = cumLen[seg];
+    const ratio =
+      segEnd > segStart ? (clamped - segStart) / (segEnd - segStart) : 0;
+
+    const pA = curvePoints[seg - 1];
+    const pB = curvePoints[seg];
+    return {
+      x: pA.x + (pB.x - pA.x) * ratio,
+      y: pA.y + (pB.y - pA.y) * ratio,
+    };
+  };
+
+  const tangentDelta = Math.max(style.fontSize * 0.35, 6);
+  const sampleAtDistance = (
+    dist: number
+  ): { x: number; y: number; angle: number } => {
+    const pt = samplePointAtDistance(dist);
+    const before = samplePointAtDistance(dist - tangentDelta);
+    const after = samplePointAtDistance(dist + tangentDelta);
+    const angle = normalizeReadableAngle(
+      Math.atan2(after.y - before.y, after.x - before.x)
+    );
+    return { x: pt.x, y: pt.y, angle };
+  };
+
+  const fallbackWidth = style.fontSize * 0.62;
+  const charWidths = graphemes.map((char) => {
+    const measured =
+      typeof ctx.measureText === "function" ? ctx.measureText(char).width : 0;
+    return measured > 0 ? measured : fallbackWidth;
+  });
+
+  const letterGap = style.fontSize * 0.08;
+  const baseTotal =
+    charWidths.reduce((sum, w) => sum + w, 0) +
+    Math.max(0, graphemes.length - 1) * letterGap;
+
+  // Pass 1: estimate glyph centers to compute symmetric inter-glyph bend gaps
+  const prelimStart = (totalLength - Math.min(baseTotal, totalLength * 0.88)) / 2;
+  const prelimAngles: number[] = [];
+  let prelimCursor = prelimStart;
+  charWidths.forEach((w, idx) => {
+    prelimAngles.push(sampleAtDistance(prelimCursor + w / 2).angle);
+    prelimCursor += w + (idx < charWidths.length - 1 ? letterGap : 0);
+  });
+
+  const gaps: number[] = [];
+  for (let i = 0; i < graphemes.length - 1; i++) {
+    const angleDelta = Math.abs(prelimAngles[i + 1] - prelimAngles[i]);
+    // Symmetric clearance between adjacent glyphs around tight turns
+    const bendPadding = style.fontSize * 0.36 * angleDelta;
+    gaps.push(letterGap + bendPadding);
+  }
+
+  const rawTotal =
+    charWidths.reduce((sum, w) => sum + w, 0) +
+    gaps.reduce((sum, g) => sum + g, 0);
+  const usableLength = totalLength * 0.9;
+  const scale = rawTotal > usableLength ? usableLength / rawTotal : 1;
+  const textSpan = rawTotal * scale;
+
+  let cursor = (totalLength - textSpan) / 2;
+  graphemes.forEach((char, idx) => {
+    const scaledW = charWidths[idx] * scale;
+    const pos = sampleAtDistance(cursor + scaledW / 2);
+    drawFlatText(ctx, char, pos.x, pos.y, pos.angle, style);
+    cursor += scaledW + (idx < gaps.length ? gaps[idx] * scale : 0);
+  });
 }
 
 /**
@@ -404,8 +679,6 @@ export function drawTextAlongPolyline(
   style: TextStyle
 ): void {
   if (!text || boundaryPoints.length < 2) return;
-  const graphemes = splitGraphemes(text);
-  if (graphemes.length === 0) return;
 
   const sign = inwardSide === "left" ? 1 : -1;
   const n = boundaryPoints.length;
@@ -466,89 +739,89 @@ export function drawTextAlongPolyline(
     2
   );
 
-  // Cumulative arc length along the cleaned offset polyline
-  const cumLen: number[] = [0];
-  for (let i = 1; i < offsetPoints.length; i++) {
-    const segLen = Math.hypot(
-      offsetPoints[i].x - offsetPoints[i - 1].x,
-      offsetPoints[i].y - offsetPoints[i - 1].y
-    );
-    cumLen.push(cumLen[i - 1] + segLen);
-  }
+  renderTextAlongCurve(ctx, offsetPoints, text, style);
+}
 
-  const totalLength = cumLen[cumLen.length - 1];
-  if (totalLength <= 0) return;
+/**
+ * Renders centered bottom text along a symmetric V-shaped border (such as a
+ * diamond or inverted triangle) using an exact inward offset and a smooth
+ * quadratic fillet around the lower tip, giving a balanced shield-like arch.
+ */
+function drawTextAlongRoundedV(
+  ctx: CanvasRenderingContext2D,
+  leftStart: Point,
+  tip: Point,
+  rightEnd: Point,
+  text: string,
+  margin: number,
+  size: number,
+  endTrimRatio: number,
+  style: TextStyle
+): void {
+  if (!text) return;
 
-  const sampleAtDistance = (
-    dist: number
-  ): { x: number; y: number; angle: number } => {
-    const clamped = Math.min(totalLength, Math.max(0, dist));
-    let seg = 1;
-    while (seg < cumLen.length - 1 && cumLen[seg] < clamped) {
-      seg++;
-    }
-    const segStart = cumLen[seg - 1];
-    const segEnd = cumLen[seg];
-    const ratio =
-      segEnd > segStart ? (clamped - segStart) / (segEnd - segStart) : 0;
+  const ldx = tip.x - leftStart.x;
+  const ldy = tip.y - leftStart.y;
+  const armLen = Math.hypot(ldx, ldy);
+  if (armLen <= 1e-6) return;
 
-    const pA = offsetPoints[seg - 1];
-    const pB = offsetPoints[seg];
+  const ux = ldx / armLen; // > 0 (down-right)
+  const uy = ldy / armLen; // > 0 (down-right)
 
-    const winPrev = offsetPoints[Math.max(0, seg - 2)];
-    const winNext = offsetPoints[Math.min(offsetPoints.length - 1, seg + 1)];
-    const angle = normalizeReadableAngle(
-      Math.atan2(winNext.y - winPrev.y, winNext.x - winPrev.x)
-    );
+  const rdx = rightEnd.x - tip.x;
+  const rdy = rightEnd.y - tip.y;
+  const rLen = Math.hypot(rdx, rdy);
+  if (rLen <= 1e-6) return;
 
-    return {
-      x: pA.x + (pB.x - pA.x) * ratio,
-      y: pA.y + (pB.y - pA.y) * ratio,
-      angle,
-    };
+  const rx = rdx / rLen; // > 0 (up-right)
+  const ry = rdy / rLen; // < 0 (up-right)
+
+  // Exact intersection of both arms offset inward by `margin`
+  const sinHalf = Math.max(Math.abs(ux), 0.2);
+  const vIn: Point = {
+    x: tip.x,
+    y: tip.y - margin / sinHalf,
   };
 
-  const fallbackWidth = style.fontSize * 0.62;
-  const charWidths = graphemes.map((char) => {
-    const measured =
-      typeof ctx.measureText === "function" ? ctx.measureText(char).width : 0;
-    return measured > 0 ? measured : fallbackWidth;
-  });
+  // Inward-offset endpoints trimmed away from upper corners
+  const tipTrimOnArm = margin / Math.max(Math.tan(Math.asin(sinHalf)), 0.25);
+  const upperTrim = Math.min(margin * endTrimRatio, armLen * 0.28);
+  const usableArm = Math.max(armLen - tipTrimOnArm - upperTrim, size * 0.12);
 
-  const letterGap = style.fontSize * 0.08;
-  const baseAdvances = charWidths.map((w) => w + letterGap);
+  const aStart: Point = {
+    x: vIn.x - ux * usableArm,
+    y: vIn.y - uy * usableArm,
+  };
+  const bEnd: Point = {
+    x: vIn.x + rx * usableArm,
+    y: vIn.y + ry * usableArm,
+  };
 
-  // Pass 1: estimate positions to add curvature-aware spacing at sharp bends
-  const baseTotal = baseAdvances.reduce((sum, w) => sum + w, 0);
-  const prelimStart = (totalLength - Math.min(baseTotal, totalLength * 0.88)) / 2;
-  const prelimAngles: number[] = [];
-  let prelimCursor = prelimStart;
-  baseAdvances.forEach((adv) => {
-    prelimAngles.push(sampleAtDistance(prelimCursor + adv / 2).angle);
-    prelimCursor += adv;
-  });
+  // Smooth fillet around the tip so glyphs flow evenly like the shield bottom
+  const fillet = Math.min(
+    Math.max(size * 0.14, margin * 1.65),
+    usableArm * 0.55
+  );
+  const pLeft: Point = {
+    x: vIn.x - ux * fillet,
+    y: vIn.y - uy * fillet,
+  };
+  const pRight: Point = {
+    x: vIn.x + rx * fillet,
+    y: vIn.y + ry * fillet,
+  };
 
-  const adjustedAdvances = baseAdvances.map((adv, idx) => {
-    if (idx === 0) return adv;
-    const angleDelta = Math.abs(prelimAngles[idx] - prelimAngles[idx - 1]);
-    // Extra clearance so tall glyph corners do not collide when bending across a V-turn
-    const bendPadding = style.fontSize * 0.48 * angleDelta;
-    return adv + bendPadding;
-  });
+  const maxControlY = tip.y - Math.max(style.fontSize * 0.65, margin * 0.35);
+  const control: Point = {
+    x: tip.x,
+    y: Math.min(vIn.y + 0.35 * fillet * uy, maxControlY),
+  };
 
-  const rawTotal = adjustedAdvances.reduce((sum, w) => sum + w, 0);
-  const usableLength = totalLength * 0.9;
-  const scale = rawTotal > usableLength ? usableLength / rawTotal : 1;
-  const advances = adjustedAdvances.map((w) => w * scale);
-  const textSpan = rawTotal * scale;
+  const leftLine = sampleLinearSegment(aStart, pLeft, 12);
+  const tipArc = sampleQuadraticBezier(pLeft, control, pRight, 24).slice(1);
+  const rightLine = sampleLinearSegment(pRight, bEnd, 12).slice(1);
 
-  let cursor = (totalLength - textSpan) / 2;
-  graphemes.forEach((char, idx) => {
-    const adv = advances[idx];
-    const pos = sampleAtDistance(cursor + adv / 2);
-    drawFlatText(ctx, char, pos.x, pos.y, pos.angle, style);
-    cursor += adv;
-  });
+  renderTextAlongCurve(ctx, [...leftLine, ...tipArc, ...rightLine], text, style);
 }
 
 export function drawFlatText(
@@ -557,12 +830,22 @@ export function drawFlatText(
   x: number,
   y: number,
   angle: number,
-  style: TextStyle
+  style: TextStyle,
+  maxWidth?: number
 ): void {
   if (!text) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+
+  if (maxWidth !== undefined && maxWidth > 0) {
+    const measured =
+      typeof ctx.measureText === "function" ? ctx.measureText(text).width : 0;
+    if (measured > maxWidth && typeof ctx.scale === "function") {
+      const scale = maxWidth / measured;
+      ctx.scale(scale, scale);
+    }
+  }
 
   if (style.outlineWidth > 0) {
     ctx.strokeStyle = style.strokeStyle;
@@ -611,11 +894,12 @@ export function drawTextOnEdge(
   p2: Point,
   text: string,
   inwardMargin: number,
-  style: TextStyle
+  style: TextStyle,
+  maxWidth?: number
 ): void {
   if (!text) return;
   const { x, y, angle } = computeEdgeTextTransform(p1, p2, inwardMargin);
-  drawFlatText(ctx, text, x, y, angle, style);
+  drawFlatText(ctx, text, x, y, angle, style, maxWidth);
 }
 
 export function drawCircularText(
@@ -724,6 +1008,22 @@ export function drawShapeTexts(
       drawFlatText(ctx, textBottom, 0, dist, 0, style);
       break;
 
+    case "chamfer": {
+      const cut = size * 0.18;
+      const flatSpan = size - 2 * cut + 2 * Math.min(margin, cut);
+      const safeMaxWidth = Math.max(flatSpan - margin * 0.8, size * 0.45);
+      drawFlatText(ctx, textTop, 0, -dist, 0, style, safeMaxWidth);
+      drawFlatText(ctx, textBottom, 0, dist, 0, style, safeMaxWidth);
+      break;
+    }
+
+    case "arch": {
+      drawCircularText(ctx, textTop, Math.max(dist, 10), true, style);
+      const bottomMaxWidth = Math.max(size - margin * 2.4, size * 0.45);
+      drawFlatText(ctx, textBottom, 0, dist, 0, style, bottomMaxWidth);
+      break;
+    }
+
     case "octagon": {
       const apothem = r * Math.cos(Math.PI / 8);
       drawFlatText(ctx, textTop, 0, -apothem + margin, 0, style);
@@ -764,6 +1064,45 @@ export function drawShapeTexts(
       break;
     }
 
+    case "gem":
+    case "gemFaceted": {
+      const crownHeight = (GEM_COORDS.midLeft.y - GEM_COORDS.topLeft.y) * size;
+      const t = Math.min(1, Math.max(0, margin / crownHeight));
+      const topSpan = (GEM_COORDS.topRight.x - GEM_COORDS.topLeft.x) * size;
+      const girdleSpan = (GEM_COORDS.midRight.x - GEM_COORDS.midLeft.x) * size;
+      const spanAtY = topSpan + (girdleSpan - topSpan) * t;
+      const topMaxWidth = Math.max(spanAtY - margin * 1.4, size * 0.34);
+      const topY = (GEM_COORDS.topLeft.y - 0.5) * size + margin;
+
+      drawFlatText(ctx, textTop, 0, topY, 0, style, topMaxWidth);
+
+      const midLeft: Point = {
+        x: (GEM_COORDS.midLeft.x - 0.5) * size,
+        y: (GEM_COORDS.midLeft.y - 0.5) * size,
+      };
+      const bottom: Point = {
+        x: (GEM_COORDS.bottom.x - 0.5) * size,
+        y: (GEM_COORDS.bottom.y - 0.5) * size,
+      };
+      const midRight: Point = {
+        x: (GEM_COORDS.midRight.x - 0.5) * size,
+        y: (GEM_COORDS.midRight.y - 0.5) * size,
+      };
+
+      drawTextAlongRoundedV(
+        ctx,
+        midLeft,
+        bottom,
+        midRight,
+        textBottom,
+        margin,
+        size,
+        0.75,
+        style
+      );
+      break;
+    }
+
     case "triangle": {
       const top: Point = { x: 0, y: -r };
       const bottomRight: Point = { x: r, y: r };
@@ -778,7 +1117,17 @@ export function drawShapeTexts(
       const topRight: Point = { x: r, y: -r };
       const bottom: Point = { x: 0, y: r };
       drawTextOnEdge(ctx, topLeft, topRight, textTop, margin, style);
-      drawTextOnEdge(ctx, bottom, topRight, textBottom, margin, style);
+      drawTextAlongRoundedV(
+        ctx,
+        topLeft,
+        bottom,
+        topRight,
+        textBottom,
+        margin,
+        size,
+        1.4,
+        style
+      );
       break;
     }
 
