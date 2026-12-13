@@ -292,6 +292,265 @@ export function normalizeReadableAngle(angleRad: number): number {
   return a;
 }
 
+export function sampleCubicBezier(
+  p0: Point,
+  p1: Point,
+  p2: Point,
+  p3: Point,
+  steps: number,
+  tStart = 0,
+  tEnd = 1
+): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = tStart + (tEnd - tStart) * (i / steps);
+    const mt = 1 - t;
+    const mt2 = mt * mt;
+    const t2 = t * t;
+    pts.push({
+      x:
+        mt2 * mt * p0.x +
+        3 * mt2 * t * p1.x +
+        3 * mt * t2 * p2.x +
+        t2 * t * p3.x,
+      y:
+        mt2 * mt * p0.y +
+        3 * mt2 * t * p1.y +
+        3 * mt * t2 * p2.y +
+        t2 * t * p3.y,
+    });
+  }
+  return pts;
+}
+
+export function sampleLinearSegment(
+  p0: Point,
+  p1: Point,
+  steps: number,
+  tStart = 0,
+  tEnd = 1
+): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = tStart + (tEnd - tStart) * (i / steps);
+    pts.push({
+      x: p0.x + (p1.x - p0.x) * t,
+      y: p0.y + (p1.y - p0.y) * t,
+    });
+  }
+  return pts;
+}
+
+function smoothPolylineChaikin(points: Point[], iterations: number): Point[] {
+  let current = points;
+  for (let iter = 0; iter < iterations; iter++) {
+    if (current.length < 3) break;
+    const next: Point[] = [current[0]];
+    for (let i = 0; i < current.length - 1; i++) {
+      const p0 = current[i];
+      const p1 = current[i + 1];
+      next.push(
+        { x: 0.75 * p0.x + 0.25 * p1.x, y: 0.75 * p0.y + 0.25 * p1.y },
+        { x: 0.25 * p0.x + 0.75 * p1.x, y: 0.25 * p0.y + 0.75 * p1.y }
+      );
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+  return current;
+}
+
+/**
+ * Removes self-intersecting cusp loops that occur when offsetting a sharp
+ * concave corner inward on a left-to-right curve.
+ */
+function trimOffsetCusps(points: Point[]): Point[] {
+  if (points.length < 3) return points;
+
+  const trimmed: Point[] = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const pt = points[i];
+    const last = trimmed[trimmed.length - 1];
+    // Discard points that fold backward in X (cusp self-intersection)
+    if (pt.x < last.x) {
+      while (trimmed.length > 1 && trimmed[trimmed.length - 1].x > pt.x) {
+        trimmed.pop();
+      }
+    }
+    if (
+      Math.hypot(
+        pt.x - trimmed[trimmed.length - 1].x,
+        pt.y - trimmed[trimmed.length - 1].y
+      ) > 0.5
+    ) {
+      trimmed.push(pt);
+    }
+  }
+  return trimmed.length >= 2 ? trimmed : points;
+}
+
+/**
+ * Offsets a left-to-right boundary polyline inward by `inwardMargin`
+ * and renders each grapheme centered along the resulting curve.
+ * - `inwardSide: "left"` shifts toward (ty, -tx) (upward for bottom borders).
+ * - `inwardSide: "right"` shifts toward (-ty, tx) (downward for top borders).
+ */
+export function drawTextAlongPolyline(
+  ctx: CanvasRenderingContext2D,
+  boundaryPoints: readonly Point[],
+  text: string,
+  inwardMargin: number,
+  inwardSide: "left" | "right",
+  style: TextStyle
+): void {
+  if (!text || boundaryPoints.length < 2) return;
+  const graphemes = splitGraphemes(text);
+  if (graphemes.length === 0) return;
+
+  const sign = inwardSide === "left" ? 1 : -1;
+  const n = boundaryPoints.length;
+
+  // Build smooth inward-offset polyline with miter compensation at corners
+  const rawOffsetPoints: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = boundaryPoints[Math.max(0, i - 1)];
+    const curr = boundaryPoints[i];
+    const next = boundaryPoints[Math.min(n - 1, i + 1)];
+
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const len1 = Math.hypot(dx1, dy1);
+
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len2 = Math.hypot(dx2, dy2);
+
+    let nx: number;
+    let ny: number;
+    let miterScale = 1;
+
+    if (len1 > 1e-6 && len2 > 1e-6) {
+      const n1x = (sign * dy1) / len1;
+      const n1y = (-sign * dx1) / len1;
+      const n2x = (sign * dy2) / len2;
+      const n2y = (-sign * dx2) / len2;
+
+      const avgX = n1x + n2x;
+      const avgY = n1y + n2y;
+      const avgLen = Math.hypot(avgX, avgY) || 1;
+      nx = avgX / avgLen;
+      ny = avgY / avgLen;
+
+      const dot = nx * n1x + ny * n1y;
+      miterScale = dot > 0.5 ? Math.min(1 / dot, 1.35) : 1;
+    } else if (len2 > 1e-6) {
+      nx = (sign * dy2) / len2;
+      ny = (-sign * dx2) / len2;
+    } else if (len1 > 1e-6) {
+      nx = (sign * dy1) / len1;
+      ny = (-sign * dx1) / len1;
+    } else {
+      nx = 0;
+      ny = -sign;
+    }
+
+    rawOffsetPoints.push({
+      x: curr.x + nx * inwardMargin * miterScale,
+      y: curr.y + ny * inwardMargin * miterScale,
+    });
+  }
+
+  // Remove any backward-folding cusp loop at sharp V-corners and round gently
+  const offsetPoints = smoothPolylineChaikin(
+    trimOffsetCusps(rawOffsetPoints),
+    2
+  );
+
+  // Cumulative arc length along the cleaned offset polyline
+  const cumLen: number[] = [0];
+  for (let i = 1; i < offsetPoints.length; i++) {
+    const segLen = Math.hypot(
+      offsetPoints[i].x - offsetPoints[i - 1].x,
+      offsetPoints[i].y - offsetPoints[i - 1].y
+    );
+    cumLen.push(cumLen[i - 1] + segLen);
+  }
+
+  const totalLength = cumLen[cumLen.length - 1];
+  if (totalLength <= 0) return;
+
+  const sampleAtDistance = (
+    dist: number
+  ): { x: number; y: number; angle: number } => {
+    const clamped = Math.min(totalLength, Math.max(0, dist));
+    let seg = 1;
+    while (seg < cumLen.length - 1 && cumLen[seg] < clamped) {
+      seg++;
+    }
+    const segStart = cumLen[seg - 1];
+    const segEnd = cumLen[seg];
+    const ratio =
+      segEnd > segStart ? (clamped - segStart) / (segEnd - segStart) : 0;
+
+    const pA = offsetPoints[seg - 1];
+    const pB = offsetPoints[seg];
+
+    const winPrev = offsetPoints[Math.max(0, seg - 2)];
+    const winNext = offsetPoints[Math.min(offsetPoints.length - 1, seg + 1)];
+    const angle = normalizeReadableAngle(
+      Math.atan2(winNext.y - winPrev.y, winNext.x - winPrev.x)
+    );
+
+    return {
+      x: pA.x + (pB.x - pA.x) * ratio,
+      y: pA.y + (pB.y - pA.y) * ratio,
+      angle,
+    };
+  };
+
+  const fallbackWidth = style.fontSize * 0.62;
+  const charWidths = graphemes.map((char) => {
+    const measured =
+      typeof ctx.measureText === "function" ? ctx.measureText(char).width : 0;
+    return measured > 0 ? measured : fallbackWidth;
+  });
+
+  const letterGap = style.fontSize * 0.08;
+  const baseAdvances = charWidths.map((w) => w + letterGap);
+
+  // Pass 1: estimate positions to add curvature-aware spacing at sharp bends
+  const baseTotal = baseAdvances.reduce((sum, w) => sum + w, 0);
+  const prelimStart = (totalLength - Math.min(baseTotal, totalLength * 0.88)) / 2;
+  const prelimAngles: number[] = [];
+  let prelimCursor = prelimStart;
+  baseAdvances.forEach((adv) => {
+    prelimAngles.push(sampleAtDistance(prelimCursor + adv / 2).angle);
+    prelimCursor += adv;
+  });
+
+  const adjustedAdvances = baseAdvances.map((adv, idx) => {
+    if (idx === 0) return adv;
+    const angleDelta = Math.abs(prelimAngles[idx] - prelimAngles[idx - 1]);
+    // Extra clearance so tall glyph corners do not collide when bending across a V-turn
+    const bendPadding = style.fontSize * 0.48 * angleDelta;
+    return adv + bendPadding;
+  });
+
+  const rawTotal = adjustedAdvances.reduce((sum, w) => sum + w, 0);
+  const usableLength = totalLength * 0.9;
+  const scale = rawTotal > usableLength ? usableLength / rawTotal : 1;
+  const advances = adjustedAdvances.map((w) => w * scale);
+  const textSpan = rawTotal * scale;
+
+  let cursor = (totalLength - textSpan) / 2;
+  graphemes.forEach((char, idx) => {
+    const adv = advances[idx];
+    const pos = sampleAtDistance(cursor + adv / 2);
+    drawFlatText(ctx, char, pos.x, pos.y, pos.angle, style);
+    cursor += adv;
+  });
+}
+
 export function drawFlatText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -523,19 +782,112 @@ export function drawShapeTexts(
       break;
     }
 
-    case "star":
-      drawFlatText(ctx, textTop, 0, -r * 0.28, 0, style);
-      drawFlatText(ctx, textBottom, 0, r * 0.28, 0, style);
-      break;
+    case "star": {
+      const spikes = 5;
+      const outerRadius = r;
+      const innerRadius = r * 0.5;
+      const step = Math.PI / spikes;
+      const start = -Math.PI / 2;
+      const verts: Point[] = [];
+      for (let i = 0; i < spikes * 2; i++) {
+        const rad = i % 2 === 0 ? outerRadius : innerRadius;
+        const angle = start + i * step;
+        verts.push({ x: Math.cos(angle) * rad, y: Math.sin(angle) * rad });
+      }
+      // Top text: left upper arm border (v8 -> v9), skipping the narrow outer spike tip
+      const topArm = sampleLinearSegment(verts[8], verts[9], 12, 0.22, 0.96);
+      drawTextAlongPolyline(ctx, topArm, textTop, margin, "right", style);
 
-    case "shield":
+      // Bottom text: continuous lower border arch (v6 -> v5 -> v4), skipping narrow tips
+      const leftLeg = sampleLinearSegment(verts[6], verts[5], 16, 0.2, 1);
+      const rightLeg = sampleLinearSegment(verts[5], verts[4], 16, 0, 0.8).slice(
+        1
+      );
+      drawTextAlongPolyline(
+        ctx,
+        [...leftLeg, ...rightLeg],
+        textBottom,
+        margin,
+        "left",
+        style
+      );
+      break;
+    }
+
+    case "shield": {
       drawFlatText(ctx, textTop, 0, -size * 0.44 + margin, 0, style);
-      drawFlatText(ctx, textBottom, 0, size * 0.26, 0, style);
-      break;
 
-    case "heart":
-      drawFlatText(ctx, textTop, 0, -size * 0.14, 0, style);
-      drawFlatText(ctx, textBottom, 0, size * 0.22, 0, style);
+      // Lower curved border traced left-to-right across left curve -> bottom tip -> right curve
+      const leftCurve = sampleCubicBezier(
+        { x: -size * 0.38, y: -size * 0.02 },
+        { x: -size * 0.38, y: size * 0.24 },
+        { x: -size * 0.18, y: size * 0.39 },
+        { x: 0, y: size * 0.47 },
+        20,
+        0.18,
+        1
+      );
+      const rightCurve = sampleCubicBezier(
+        { x: 0, y: size * 0.47 },
+        { x: size * 0.18, y: size * 0.39 },
+        { x: size * 0.38, y: size * 0.24 },
+        { x: size * 0.38, y: -size * 0.02 },
+        20,
+        0,
+        0.82
+      ).slice(1);
+      drawTextAlongPolyline(
+        ctx,
+        [...leftCurve, ...rightCurve],
+        textBottom,
+        margin,
+        "left",
+        style
+      );
       break;
+    }
+
+    case "heart": {
+      // Top text: follows the curved upper-left lobe border (left-to-right)
+      const leftLobe = sampleCubicBezier(
+        { x: -size * 0.45, y: -size * 0.2 },
+        { x: -size * 0.38, y: -size * 0.49 },
+        { x: 0, y: -size * 0.44 },
+        { x: 0, y: -size * 0.23 },
+        24,
+        0.1,
+        0.88
+      );
+      drawTextAlongPolyline(ctx, leftLobe, textTop, margin, "right", style);
+
+      // Bottom text: follows the continuous lower curved border (left-to-right through bottom tip)
+      const lowerLeft = sampleCubicBezier(
+        { x: -size * 0.45, y: -size * 0.2 },
+        { x: -size * 0.5, y: size * 0.06 },
+        { x: -size * 0.25, y: size * 0.28 },
+        { x: 0, y: size * 0.45 },
+        20,
+        0.35,
+        1
+      );
+      const lowerRight = sampleCubicBezier(
+        { x: 0, y: size * 0.45 },
+        { x: size * 0.25, y: size * 0.28 },
+        { x: size * 0.5, y: size * 0.06 },
+        { x: size * 0.45, y: -size * 0.2 },
+        20,
+        0,
+        0.65
+      ).slice(1);
+      drawTextAlongPolyline(
+        ctx,
+        [...lowerLeft, ...lowerRight],
+        textBottom,
+        margin,
+        "left",
+        style
+      );
+      break;
+    }
   }
 }

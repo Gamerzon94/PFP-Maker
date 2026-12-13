@@ -133,4 +133,123 @@ describe("shapes geometry and text layout", () => {
       expect(ctx.strokeText).toHaveBeenCalled();
     }
   });
+
+  it("places star, shield, and heart text along their border strips instead of over the center image", () => {
+    const style = {
+      fillStyle: "#fff",
+      strokeStyle: "#000",
+      outlineWidth: 0,
+      fontSize: 20,
+    };
+
+    // Shield bottom text: centered near bottom curved border (y ~ 155..170 for s=400, margin=20)
+    const shieldCtx = createMockContext();
+    drawShapeTexts(
+      shieldCtx as unknown as CanvasRenderingContext2D,
+      "shield",
+      400,
+      20,
+      "",
+      "A",
+      style
+    );
+    const shieldPos = shieldCtx.translate.mock.calls[0] as [number, number];
+    expect(Math.abs(shieldPos[0])).toBeLessThan(10);
+    expect(shieldPos[1]).toBeGreaterThan(150);
+    expect(shieldPos[1]).toBeLessThan(185);
+
+    // Heart top text: sits on upper-left lobe border (x < -40, y < -115 for s=400, margin=20)
+    const heartTopCtx = createMockContext();
+    drawShapeTexts(
+      heartTopCtx as unknown as CanvasRenderingContext2D,
+      "heart",
+      400,
+      20,
+      "A",
+      "",
+      style
+    );
+    const heartTopPos = heartTopCtx.translate.mock.calls[0] as [number, number];
+    expect(heartTopPos[0]).toBeLessThan(-40);
+    expect(heartTopPos[1]).toBeLessThan(-115);
+
+    // Heart bottom text: sits near lower pink border tip (y ~ 145..175)
+    const heartBotCtx = createMockContext();
+    drawShapeTexts(
+      heartBotCtx as unknown as CanvasRenderingContext2D,
+      "heart",
+      400,
+      20,
+      "",
+      "A",
+      style
+    );
+    const heartBotPos = heartBotCtx.translate.mock.calls[0] as [number, number];
+    expect(Math.abs(heartBotPos[0])).toBeLessThan(10);
+    expect(heartBotPos[1]).toBeGreaterThan(140);
+    expect(heartBotPos[1]).toBeLessThan(175);
+
+    // Star top text sits on the left upper arm border (x < -75, y ~ -65..-40)
+    // and bottom text sits on the lower border arch near notch v5 (y ~ 70..100)
+    const starTopCtx = createMockContext();
+    drawShapeTexts(
+      starTopCtx as unknown as CanvasRenderingContext2D,
+      "star",
+      400,
+      20,
+      "A",
+      "",
+      style
+    );
+    const starTopPos = starTopCtx.translate.mock.calls[0] as [number, number];
+    expect(starTopPos[0]).toBeLessThan(-75);
+    expect(starTopPos[1]).toBeGreaterThan(-75);
+    expect(starTopPos[1]).toBeLessThan(-35);
+
+    const starBotCtx = createMockContext();
+    drawShapeTexts(
+      starBotCtx as unknown as CanvasRenderingContext2D,
+      "star",
+      400,
+      20,
+      "",
+      "A",
+      style
+    );
+    const starBotPos = starBotCtx.translate.mock.calls[0] as [number, number];
+    expect(Math.abs(starBotPos[0])).toBeLessThan(10);
+    expect(starBotPos[1]).toBeGreaterThan(68);
+    expect(starBotPos[1]).toBeLessThan(100);
+  });
+
+  it("keeps consecutive glyphs strictly monotonic without overlapping at the heart bottom tip", () => {
+    const ctx = createMockContext();
+    drawShapeTexts(
+      ctx as unknown as CanvasRenderingContext2D,
+      "heart",
+      400,
+      20,
+      "",
+      "Normandia",
+      {
+        fillStyle: "#fff",
+        strokeStyle: "#000",
+        outlineWidth: 0,
+        fontSize: 24,
+      }
+    );
+
+    const positions = ctx.translate.mock.calls as Array<[number, number]>;
+    expect(positions).toHaveLength("Normandia".length);
+
+    for (let i = 1; i < positions.length; i++) {
+      const [prevX, prevY] = positions[i - 1];
+      const [currX, currY] = positions[i];
+      // Strictly left-to-right (no backward cusp loop) and well separated
+      expect(currX).toBeGreaterThan(prevX);
+      expect(Math.hypot(currX - prevX, currY - prevY)).toBeGreaterThanOrEqual(
+        11
+      );
+    }
+  });
 });
