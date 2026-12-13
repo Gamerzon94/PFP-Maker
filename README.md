@@ -31,7 +31,7 @@
 ## 🛠️ Tech Stack
 
 * **Core:** React 19, TypeScript 6.0, Vite 8.
-* **Compilador:** SWC (vía `@vitejs/plugin-react-swc`).
+* **Compilador:** Rolldown + Oxc (vía `@vitejs/plugin-react`).
 * **Estilos:** Tailwind CSS 4 (vía `@tailwindcss/vite`).
 * **Calidad de Código y Testing:** ESLint 10 (Flat Config), TypeScript-ESLint, Vitest 5 y React Testing Library.
 * **Lógica:** Canvas API (2D Context) + `historyReducer` (`useReducer` con Undo/Redo) + exportación asíncrona con `canvas.toBlob()`.

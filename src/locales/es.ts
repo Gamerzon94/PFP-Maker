@@ -133,6 +133,13 @@ export const es = {
   copied_clipboard: "¡COPIADO!",
   download: "DESCARGAR",
   footer: "2026",
+  footer_open_source: "Proyecto de código abierto en GitHub",
+  footer_repo_link: "Repositorio en GitHub",
+  footer_report_bug: "Reportar un Bug",
+  footer_suggest_feature: "Proponer una Mejora",
+  footer_view_issues: "Ver Issues",
+  footer_feedback_hint:
+    "¿Encontraste un fallo o tienes una idea? Abre un issue en GitHub para ayudar a mejorar PFP Maker.",
 
   // Selector de Idioma
   language_selector_label: "Selector de idioma",
