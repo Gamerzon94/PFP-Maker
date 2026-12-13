@@ -14,7 +14,7 @@ interface TextPanelProps {
   textColor: string;
   textOutlineColor: string;
   textOutlineWidth: number;
-  dispatch: React.Dispatch<EditorAction>;
+  dispatch: (action: EditorAction) => void;
 }
 
 export const TextPanel: React.FC<TextPanelProps> = ({

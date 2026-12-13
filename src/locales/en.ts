@@ -12,51 +12,92 @@ export const en = {
   upload_btn: "UPLOAD IMAGE",
   change_image: "Change Image",
   select_file: "Select File",
-  drop_hint: "or drag & drop here (PNG, JPG, WebP, GIF, AVIF • max 15 MB)",
+  drop_hint: "Drag & drop, click, or press Ctrl+V to paste (max 15 MB)",
   status_loaded: "Loaded",
-  system_ready: "SYSTEM READY - UPLOAD AN IMAGE",
+  system_ready: "SYSTEM READY - UPLOAD, DROP, OR PASTE (CTRL+V) AN IMAGE",
   error_invalid_file:
     "Please select a valid raster image file (PNG, JPG, WebP, GIF, or AVIF). SVG files are not supported.",
   error_file_too_large:
     "The selected image is too large. Please choose a file under 15 MB.",
   error_load_failed:
     "Could not decode the selected image. The file may be corrupted.",
+  error_clipboard_unsupported:
+    "Your browser does not support copying images directly to the clipboard.",
+  error_clipboard_failed: "Could not copy the image to the clipboard.",
   dismiss_error: "Dismiss error",
 
-  // Filters and Image
-  filter_label: "Image Filter",
+  // Filters & Adjustments
+  filter_label: "Filter Preset",
   no_filter: "No Filter",
-  gray_scale: "Black and White",
+  gray_scale: "Black & White",
   sepia: "Sepia",
+  vivid: "Vivid",
+  vintage: "Vintage",
+  cool: "Cool",
+  warm: "Warm",
   invert: "Invert",
-  contrast: "Contrast",
-  blur: "Blur",
-  mirror: "Mirror",
+  contrast: "High Contrast",
+  blur: "Soft Blur",
+  fine_tune: "Fine-tune adjustments",
+  reset_adjustments: "Reset",
+  brightness: "Brightness",
+  contrast_adj: "Contrast",
+  saturation: "Saturation",
+  blur_adj: "Blur",
+  mirror: "Flip H",
+  flip_v: "Flip V",
 
-  // Shapes & Size
+  // Shapes & Export
   shape: "Shape",
   export_size: "Export Size",
+  export_format: "Format",
   circle: "Circle",
+  squircle: "Rounded Square",
   square: "Square",
+  octagon: "Octagon",
+  hexagon: "Hexagon",
+  hexagonVertical: "Vertical Hexagon",
+  pentagon: "Pentagon",
+  diamond: "Diamond",
   triangle: "Triangle",
   triangleInverted: "Inverted Triangle",
-  pentagon: "Pentagon",
-  hexagon: "Hexagon",
   star: "Star",
+  shield: "Shield",
+  heart: "Heart",
+  badge: "Badge Seal",
 
-  // Transformation
+  // Transformation & Background
   transformation: "TRANSFORMATION",
   auto_center: "Auto-Center",
   zoom: "Zoom",
+  zoom_in: "Zoom in",
+  zoom_out: "Zoom out",
+  rotation: "Rotation",
+  rotate_left_90: "Rotate -90°",
+  rotate_right_90: "Rotate +90°",
   pos_h: "Horizontal Position",
   pos_v: "Vertical Position",
-  drag_to_pan_hint: "Tip: drag directly on the preview to reposition the image",
+  background_label: "Inner Background",
+  background_transparent: "Transparent",
+  background_solid: "Solid Color",
+  background_color: "Background Color",
+  drag_to_pan_hint:
+    "Tip: drag to move, scroll wheel to zoom toward cursor, double-click to center",
 
   // Border
   border: "Border",
   opacity: "Opacity",
   rotate_border: "Rotate Border",
   border_colors: "Border Colors",
+  border_presets: "Quick Gradients",
+  preset_indigo_pulse: "Indigo Pulse",
+  preset_sunset: "Sunset",
+  preset_cyber_neon: "Cyber Neon",
+  preset_ocean: "Ocean",
+  preset_gold: "Gold",
+  preset_open_to_work: "Open To Work",
+  preset_crimson: "Crimson",
+  preset_monochrome: "Monochrome",
   color_stop: "Border color",
   remove_color: "Remove color",
   add_color: "Add color",
@@ -75,11 +116,20 @@ export const en = {
   outline_width: "Outline Width",
   bold: "Bold",
   italic: "Italic",
-  file_name: "my_custom_avatar.png",
+  file_name: "my_custom_avatar",
 
-  // Preview & Download
-  canvas_aria_label: "Profile picture preview",
-  download: "DOWNLOAD RESULT",
+  // History, Preview & Export Actions
+  undo: "Undo (Ctrl+Z)",
+  redo: "Redo (Ctrl+Y)",
+  canvas_aria_label:
+    "Profile picture preview. Drag to move, use mouse wheel or plus and minus keys to zoom, double-click or press 0 to center.",
+  canvas_toolbar_label: "Canvas quick actions",
+  social_preview_title: "Social Size Preview",
+  social_preview_dark: "Dark UI",
+  social_preview_light: "Light UI",
+  copy_clipboard: "COPY IMAGE",
+  copied_clipboard: "COPIED!",
+  download: "DOWNLOAD",
   footer: "2026",
 
   // Language Selector
@@ -91,12 +141,12 @@ export const en = {
   seo_feature1_title: "Total Privacy",
   seo_feature1_desc:
     "Your photos are processed locally in your browser. They are never uploaded to any server.",
-  seo_feature2_title: "Geometric Shapes",
+  seo_feature2_title: "14 Geometric Shapes",
   seo_feature2_desc:
-    "Choose between circles, hexagons, pentagons, or stars to stand out on LinkedIn, Discord, or Instagram.",
+    "Choose from circles, squircles, hexagons, shields, hearts, badges, and more to stand out on LinkedIn, Discord, or Instagram.",
   seo_feature3_title: "High-Quality Export",
   seo_feature3_desc:
-    "Download your images in resolutions up to 1000x1000 pixels ready to use.",
+    "Download or copy your avatars in PNG, WebP, or JPEG up to 1000x1000 pixels ready to use.",
 } as const;
 
 export type TranslationKeys = keyof typeof en;

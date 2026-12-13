@@ -5,20 +5,28 @@
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.3-06B6D4?logo=tailwind-css)
 
-**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite a los usuarios subir imágenes (por selector o *drag & drop*), aplicar filtros, reposicionar arrastrando sobre el lienzo y enmarcarlas en formas geométricas con texto curvo o alineado automáticamente a los bordes.
+**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros y enmarcarlas en 14 formas geométricas con texto curvo o alineado a los bordes.
 
 ## ✨ Características Principales
 
-* **📐 Formas Geométricas:** Soporte para Círculo, Cuadrado, Triángulo (Normal e Invertido), Pentágono, Hexágono y Estrella.
-* **🎨 Editor de Bordes:** Control total sobre el grosor, opacidad, rotación del gradiente y paleta multicolor dinámica.
+* **📐 14 Formas Geométricas (Selector Visual SVG):** Círculo, Cuadrado Redondeado (*Squircle*), Cuadrado, Octágono, Hexágono (Horizontal y Vertical), Pentágono, Diamante, Triángulo (Normal e Invertido), Estrella, Escudo, Corazón y Sello/Insignia (*Badge*).
+* **🖱️ Interacción Directa sobre el Lienzo:**
+  * **Zoom con ruedita del mouse** dirigido hacia el cursor (sin mover el scroll de la página).
+  * **Arrastre con mouse/táctil** para reposicionar la imagen y **pinch-to-zoom** con dos dedos.
+  * **Doble clic** o tecla `0` para auto-centrar, flechas para mover y `+`/`-` para zoom.
+  * **Barra rápida flotante:** Deshacer/Rehacer (`Ctrl+Z` / `Ctrl+Y`), zoom, rotación `±90°` y auto-centrado.
+* **🎨 Edición de Imagen, Fondo y Bordes:**
+  * Rotación libre (`-180°` a `180°`), volteo horizontal y vertical.
+  * Presets de filtros (*Blanco y Negro*, *Sepia*, *Vívido*, *Vintage*, *Frío*, *Cálido*, *Alto Contraste*, *Invertir*, *Desenfoque*) + ajustes finos de Brillo, Contraste, Saturación y Desenfoque.
+  * Fondo interior configurable (**Transparente** o **Color sólido**).
+  * Presets de gradientes de borde en 1 clic + paleta multicolor personalizada.
 * **✍️ Texto Inteligente y Tipografías Autoalojadas:**
-  * **Círculos:** Texto curvo automático siguiendo el radio con soporte completo de emojis y Unicode.
-  * **Polígonos:** Alineación geométrica a los bordes de cada figura.
-  * **Fuentes autoalojadas bajo demanda (`@fontsource`):** Se cargan únicamente cuando el usuario añade texto y elige una fuente, sin realizar peticiones a servidores externos de Google.
-* **🖼️ Filtros e Interacción:** Escala de grises, Sepia, Invertir, Desenfoque, Contraste, modo Espejo y paneo directo arrastrando sobre la vista previa.
-* **🌍 Internacionalización (i18n):** Soporte tipado para Español e Inglés con detección automática y sincronización de `<html lang>`.
-* **🚀 SEO y Seguridad:** Metadatos nativos de React 19 + Open Graph estático en `index.html`, cabeceras CSP estrictas en `vercel.json`, validación estricta de imágenes raster (máx. 15 MB, sin SVG), `sitemap.xml` y `robots.txt`.
-* **🔒 Privacidad Total:** Procesamiento 100% local en el navegador sin dependencias ni peticiones de terceros.
+  * Texto curvo proporcional al ancho de cada carácter (con soporte Unicode/emojis) en círculos y sellos, y alineación geométrica exacta a las aristas en polígonos.
+  * **Fuentes autoalojadas bajo demanda (`@fontsource`):** cero peticiones externas a servidores de Google.
+* **👀 Vista Previa en Redes y Exportación Flexible:**
+  * Tira de vista previa en tiempo real a `36px`, `56px` y `80px` en modo oscuro y claro.
+  * Exportación en **PNG**, **WebP** o **JPEG** hasta `1000x1000` y botón para **copiar directamente al portapapeles**.
+* **🔒 Privacidad y Seguridad:** Procesamiento 100% local, validación estricta de imágenes raster (sin SVG, máx. 15 MB) y cabeceras CSP estrictas en `vercel.json`.
 
 ## 🛠️ Tech Stack
 
@@ -26,7 +34,7 @@
 * **Compilador:** SWC (vía `@vitejs/plugin-react-swc`).
 * **Estilos:** Tailwind CSS 4 (vía `@tailwindcss/vite`).
 * **Calidad de Código y Testing:** ESLint 10 (Flat Config), TypeScript-ESLint, Vitest 5 y React Testing Library.
-* **Lógica:** Canvas API (2D Context) + `useReducer` + exportación asíncrona con `canvas.toBlob()`.
+* **Lógica:** Canvas API (2D Context) + `historyReducer` (`useReducer` con Undo/Redo) + exportación asíncrona con `canvas.toBlob()`.
 * **Utilidades:** `i18next`, `react-i18next`, `i18next-browser-languagedetector`, `@fontsource/*`.
 
 ## 🚀 Instalación y Uso
@@ -67,20 +75,24 @@ src/
 │   ├── ImageEditor.tsx            # Re-export público
 │   ├── LanguageSelector.tsx       # Selector EN/ES accesible
 │   └── editor/
-│       ├── ImageEditor.tsx        # Orquestador del editor
+│       ├── ImageEditor.tsx        # Orquestador (Undo/Redo, Ctrl+V, exportación)
+│       ├── ShapePicker.tsx        # Selector visual SVG de 14 formas
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
 │       ├── BorderPanel.tsx
 │       ├── TextPanel.tsx
-│       └── CanvasPreview.tsx
+│       └── CanvasPreview.tsx      # Zoom con ruedita, pan, pinch, barra rápida y previews
 ├── locales/
 │   ├── en.ts                      # Traducciones base (fuente de tipos)
 │   └── es.ts                      # Traducciones ES verificadas en compilación
 ├── pages/
 │   └── EditorPage.tsx             # Layout principal y metadatos nativos React 19
 ├── state/
-│   └── editorReducer.ts           # Estado centralizado del editor
+│   ├── editorReducer.ts           # Estado del editor
+│   └── historyReducer.ts          # Historial Undo/Redo con coalescing
 ├── utils/
+│   ├── shapes.ts                  # Geometría pura y texto para 14 formas
+│   ├── presets.ts                 # Presets de filtros y gradientes
 │   ├── canvasRenderer.ts          # Renderizado puro del Canvas 2D
 │   ├── fileValidation.ts          # Validación MIME raster y tamaño máximo
 │   └── fontLoader.ts              # Carga bajo demanda de @fontsource/*

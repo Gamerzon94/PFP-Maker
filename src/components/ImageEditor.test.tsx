@@ -9,12 +9,10 @@ describe("ImageEditor", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("disables download button until an image is loaded", () => {
+  it("disables download and copy buttons until an image is loaded", () => {
     render(<ImageEditor />);
-    const downloadBtn = screen.getByRole("button", {
-      name: /DOWNLOAD RESULT/i,
-    });
-    expect(downloadBtn).toBeDisabled();
+    expect(screen.getByRole("button", { name: /DOWNLOAD/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /COPY IMAGE/i })).toBeDisabled();
   });
 
   it("shows an accessible alert (not window.alert) when rejecting an SVG upload", () => {
@@ -38,13 +36,48 @@ describe("ImageEditor", () => {
     vi.unstubAllGlobals();
   });
 
-  it("resets controls when TOTAL RESET is clicked", () => {
+  it("lets users pick shapes visually and undo/redo via toolbar buttons", () => {
     render(<ImageEditor />);
+
+    const undoBtn = screen.getByRole("button", { name: /Undo/i });
+    const redoBtn = screen.getByRole("button", { name: /Redo/i });
+    expect(undoBtn).toBeDisabled();
+    expect(redoBtn).toBeDisabled();
+
+    const heartOption = screen.getByRole("radio", { name: "Heart" });
+    fireEvent.click(heartOption);
+    expect(heartOption).toHaveAttribute("aria-checked", "true");
+    expect(undoBtn).not.toBeDisabled();
+
+    fireEvent.click(undoBtn);
+    expect(heartOption).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: "Circle" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(redoBtn).not.toBeDisabled();
+
+    fireEvent.click(redoBtn);
+    expect(heartOption).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("updates export format label on the download button and resets controls on TOTAL RESET", () => {
+    render(<ImageEditor />);
+
+    const formatSelect = screen.getByLabelText(/Format/i);
+    fireEvent.change(formatSelect, { target: { value: "webp" } });
+    expect(
+      screen.getByRole("button", { name: /DOWNLOAD \(WEBP\)/i })
+    ).toBeInTheDocument();
+
     const topInput = screen.getByPlaceholderText("Top text...");
     fireEvent.change(topInput, { target: { value: "HELLO" } });
     expect(topInput).toHaveValue("HELLO");
 
     fireEvent.click(screen.getByRole("button", { name: /TOTAL RESET/i }));
     expect(topInput).toHaveValue("");
+    expect(
+      screen.getByRole("button", { name: /DOWNLOAD \(PNG\)/i })
+    ).toBeInTheDocument();
   });
 });

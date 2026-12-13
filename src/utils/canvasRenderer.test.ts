@@ -5,7 +5,43 @@ import {
   renderAvatar,
   splitGraphemes,
 } from "@/utils/canvasRenderer";
+import { buildCanvasFilter, DEFAULT_ADJUSTMENTS } from "@/utils/presets";
 import { createInitialEditorState } from "@/state/editorReducer";
+
+function createRenderMockContext() {
+  return {
+    clearRect: vi.fn(),
+    fillRect: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    rect: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    bezierCurveTo: vi.fn(),
+    closePath: vi.fn(),
+    clip: vi.fn(),
+    translate: vi.fn(),
+    scale: vi.fn(),
+    rotate: vi.fn(),
+    drawImage: vi.fn(),
+    createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    stroke: vi.fn(),
+    strokeText: vi.fn(),
+    fillText: vi.fn(),
+    measureText: vi.fn((txt: string) => ({ width: txt.length * 12 })),
+    filter: "none",
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    lineJoin: "miter",
+    font: "",
+    textAlign: "start",
+    textBaseline: "alphabetic",
+  };
+}
 
 describe("canvasRenderer utilities", () => {
   it("converts 6-digit and 3-digit hex colors to RGBA", () => {
@@ -28,42 +64,24 @@ describe("canvasRenderer utilities", () => {
     );
   });
 
+  it("builds minimal CSS filter strings from adjustments", () => {
+    expect(buildCanvasFilter(DEFAULT_ADJUSTMENTS)).toBe("none");
+    expect(
+      buildCanvasFilter({
+        ...DEFAULT_ADJUSTMENTS,
+        brightness: 120,
+        saturate: 140,
+        blur: 2,
+      })
+    ).toBe("brightness(120%) saturate(140%) blur(2px)");
+  });
+
   it("splits emojis into full graphemes without breaking surrogate pairs", () => {
     expect(splitGraphemes("Hi🔥🚀")).toEqual(["H", "i", "🔥", "🚀"]);
   });
 
-  it("renders avatar without resizing canvas unnecessarily and draws quoted font", () => {
-    const fillText = vi.fn();
-    const drawImage = vi.fn();
-    const mockCtx = {
-      clearRect: vi.fn(),
-      save: vi.fn(),
-      restore: vi.fn(),
-      beginPath: vi.fn(),
-      arc: vi.fn(),
-      rect: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      closePath: vi.fn(),
-      clip: vi.fn(),
-      translate: vi.fn(),
-      scale: vi.fn(),
-      rotate: vi.fn(),
-      drawImage,
-      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
-      stroke: vi.fn(),
-      strokeText: vi.fn(),
-      fillText,
-      filter: "none",
-      strokeStyle: "",
-      fillStyle: "",
-      lineWidth: 1,
-      lineJoin: "miter",
-      font: "",
-      textAlign: "start",
-      textBaseline: "alphabetic",
-    };
-
+  it("renders avatar with rotation, flip, solid background, and quoted font", () => {
+    const mockCtx = createRenderMockContext();
     const canvas = {
       width: 400,
       height: 400,
@@ -73,16 +91,23 @@ describe("canvasRenderer utilities", () => {
     const img = { naturalWidth: 800, naturalHeight: 600 } as HTMLImageElement;
     const state = {
       ...createInitialEditorState(400),
+      shape: "squircle" as const,
+      rotation: 90,
+      isMirrored: true,
+      isFlippedV: true,
+      backgroundMode: "solid" as const,
+      backgroundColor: "#112233",
       fontFamily: "Dancing Script",
       textTop: "A🔥",
     };
 
     renderAvatar(canvas, img, state);
 
-    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(mockCtx.fillRect).toHaveBeenCalledWith(0, 0, 400, 400);
+    expect(mockCtx.rotate).toHaveBeenCalledWith(Math.PI / 2);
+    expect(mockCtx.scale).toHaveBeenCalledWith(-1, -1);
+    expect(mockCtx.drawImage).toHaveBeenCalledTimes(1);
     expect(mockCtx.font).toBe('bold 24px "Dancing Script"');
-    expect(fillText).toHaveBeenCalledTimes(2);
-    expect(fillText).toHaveBeenNthCalledWith(1, "A", 0, 0);
-    expect(fillText).toHaveBeenNthCalledWith(2, "🔥", 0, 0);
+    expect(mockCtx.fillText).toHaveBeenCalledWith("A🔥", 0, 0);
   });
 });

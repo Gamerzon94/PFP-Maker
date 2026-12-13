@@ -1,31 +1,71 @@
 import React, { useState, type ChangeEvent, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { EditorAction, Filter, Shape } from "@/state/editorReducer";
+import type {
+  EditorAction,
+  ExportFormat,
+  FilterPresetId,
+  ImageAdjustments,
+  Shape,
+} from "@/state/editorReducer";
 import { ALLOWED_IMAGE_ACCEPT } from "@/utils/fileValidation";
+import { ShapePicker } from "./ShapePicker";
 
 interface UploadAndStylePanelProps {
   hasImage: boolean;
   shape: Shape;
   exportSize: number;
-  filter: Filter;
+  exportFormat: ExportFormat;
+  filterPreset: FilterPresetId;
+  adjustments: ImageAdjustments;
   isMirrored: boolean;
+  isFlippedV: boolean;
   onFileSelected: (file: File) => void;
-  dispatch: React.Dispatch<EditorAction>;
+  dispatch: (action: EditorAction) => void;
 }
 
 const EXPORT_SIZES = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+
+const FILTER_OPTIONS: ReadonlyArray<{
+  id: FilterPresetId;
+  labelKey:
+    | "no_filter"
+    | "gray_scale"
+    | "sepia"
+    | "vivid"
+    | "vintage"
+    | "cool"
+    | "warm"
+    | "contrast"
+    | "invert"
+    | "blur";
+}> = [
+  { id: "none", labelKey: "no_filter" },
+  { id: "bw", labelKey: "gray_scale" },
+  { id: "sepia", labelKey: "sepia" },
+  { id: "vivid", labelKey: "vivid" },
+  { id: "vintage", labelKey: "vintage" },
+  { id: "cool", labelKey: "cool" },
+  { id: "warm", labelKey: "warm" },
+  { id: "contrast", labelKey: "contrast" },
+  { id: "invert", labelKey: "invert" },
+  { id: "blur", labelKey: "blur" },
+];
 
 export const UploadAndStylePanel: React.FC<UploadAndStylePanelProps> = ({
   hasImage,
   shape,
   exportSize,
-  filter,
+  exportFormat,
+  filterPreset,
+  adjustments,
   isMirrored,
+  isFlippedV,
   onFileSelected,
   dispatch,
 }) => {
   const { t } = useTranslation();
   const [isDragging, setIsDragging] = useState(false);
+  const [showFineTune, setShowFineTune] = useState(false);
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -79,7 +119,7 @@ export const UploadAndStylePanel: React.FC<UploadAndStylePanelProps> = ({
           />
 
           <div
-            className={`flex flex-col items-center justify-center p-4 border-2 border-dashed rounded-xl bg-gray-900/50 transition-all duration-300 text-center ${
+            className={`flex flex-col items-center justify-center p-3.5 border-2 border-dashed rounded-xl bg-gray-900/50 transition-all duration-300 text-center ${
               isDragging
                 ? "border-yellow-400 bg-yellow-400/10"
                 : "border-gray-600 group-hover:border-yellow-400 group-hover:bg-yellow-400/5"
@@ -106,36 +146,16 @@ export const UploadAndStylePanel: React.FC<UploadAndStylePanelProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="pfp-shape-select"
-            className="text-[11px] text-gray-300"
-          >
-            {t("shape")}
-          </label>
-          <select
-            id="pfp-shape-select"
-            value={shape}
-            onChange={(e) =>
-              dispatch({
-                type: "SET_FIELD",
-                field: "shape",
-                value: e.target.value as Shape,
-              })
-            }
-            className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700"
-          >
-            <option value="circle">{t("circle")}</option>
-            <option value="square">{t("square")}</option>
-            <option value="triangle">{t("triangle")}</option>
-            <option value="triangleInverted">{t("triangleInverted")}</option>
-            <option value="pentagon">{t("pentagon")}</option>
-            <option value="hexagon">{t("hexagon")}</option>
-            <option value="star">{t("star")}</option>
-          </select>
-        </div>
+      {/* Visual Shape Grid */}
+      <ShapePicker
+        value={shape}
+        onChange={(nextShape) =>
+          dispatch({ type: "SET_FIELD", field: "shape", value: nextShape })
+        }
+      />
 
+      {/* Export Size & Format */}
+      <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1">
           <label
             htmlFor="pfp-size-select"
@@ -162,49 +182,207 @@ export const UploadAndStylePanel: React.FC<UploadAndStylePanelProps> = ({
             ))}
           </select>
         </div>
-      </div>
 
-      <div className="flex gap-2 items-end">
-        <div className="flex-1 flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <label
-            htmlFor="pfp-filter-select"
+            htmlFor="pfp-format-select"
             className="text-[11px] text-gray-300"
           >
-            {t("filter_label")}
+            {t("export_format")}
           </label>
           <select
-            id="pfp-filter-select"
-            value={filter}
+            id="pfp-format-select"
+            value={exportFormat}
             onChange={(e) =>
               dispatch({
                 type: "SET_FIELD",
-                field: "filter",
-                value: e.target.value as Filter,
+                field: "exportFormat",
+                value: e.target.value as ExportFormat,
               })
             }
             className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700"
           >
-            <option value="none">{t("no_filter")}</option>
-            <option value="grayscale(100%)">{t("gray_scale")}</option>
-            <option value="sepia(100%)">{t("sepia")}</option>
-            <option value="invert(100%)">{t("invert")}</option>
-            <option value="contrast(150%)">{t("contrast")}</option>
-            <option value="blur(5px)">{t("blur")}</option>
+            <option value="png">PNG</option>
+            <option value="webp">WebP</option>
+            <option value="jpeg">JPEG</option>
           </select>
         </div>
+      </div>
 
-        <button
-          type="button"
-          aria-pressed={isMirrored}
-          onClick={() => dispatch({ type: "TOGGLE_MIRROR" })}
-          className={`px-3 py-2 rounded text-xs font-bold transition-colors cursor-pointer ${
-            isMirrored
-              ? "bg-indigo-600 text-white"
-              : "bg-gray-700 text-gray-200 hover:bg-gray-600"
-          }`}
-        >
-          {t("mirror")} ↔
-        </button>
+      {/* Filter Preset + Flips */}
+      <div className="space-y-2">
+        <div className="flex gap-2 items-end">
+          <div className="flex-1 flex flex-col gap-1">
+            <label
+              htmlFor="pfp-filter-select"
+              className="text-[11px] text-gray-300"
+            >
+              {t("filter_label")}
+            </label>
+            <select
+              id="pfp-filter-select"
+              value={filterPreset}
+              onChange={(e) =>
+                dispatch({
+                  type: "APPLY_FILTER_PRESET",
+                  preset: e.target.value as FilterPresetId,
+                })
+              }
+              className="w-full bg-gray-900 p-2 rounded text-xs border border-gray-700"
+            >
+              {FILTER_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {t(opt.labelKey)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={isMirrored}
+            title={t("mirror")}
+            onClick={() => dispatch({ type: "TOGGLE_MIRROR" })}
+            className={`px-2.5 py-2 rounded text-xs font-bold transition-colors cursor-pointer ${
+              isMirrored
+                ? "bg-indigo-600 text-white"
+                : "bg-gray-700 text-gray-200 hover:bg-gray-600"
+            }`}
+          >
+            ↔
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isFlippedV}
+            title={t("flip_v")}
+            onClick={() => dispatch({ type: "TOGGLE_FLIP_V" })}
+            className={`px-2.5 py-2 rounded text-xs font-bold transition-colors cursor-pointer ${
+              isFlippedV
+                ? "bg-indigo-600 text-white"
+                : "bg-gray-700 text-gray-200 hover:bg-gray-600"
+            }`}
+          >
+            ↕
+          </button>
+        </div>
+
+        {/* Fine-tune adjustments accordion */}
+        <div className="pt-1">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              aria-expanded={showFineTune}
+              onClick={() => setShowFineTune((prev) => !prev)}
+              className="text-[11px] text-indigo-300 hover:text-indigo-200 font-medium cursor-pointer flex items-center gap-1"
+            >
+              <span>{showFineTune ? "▾" : "▸"}</span>
+              <span>{t("fine_tune")}</span>
+            </button>
+            {showFineTune && (
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "RESET_ADJUSTMENTS" })}
+                className="text-[11px] text-gray-400 hover:text-white underline cursor-pointer"
+              >
+                {t("reset_adjustments")}
+              </button>
+            )}
+          </div>
+
+          {showFineTune && (
+            <div className="mt-2 space-y-2 bg-gray-900/60 p-2.5 rounded-lg border border-gray-700/60">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-gray-300">
+                  <label htmlFor="pfp-adj-brightness">{t("brightness")}</label>
+                  <span>{adjustments.brightness}%</span>
+                </div>
+                <input
+                  id="pfp-adj-brightness"
+                  type="range"
+                  min="50"
+                  max="150"
+                  value={adjustments.brightness}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_ADJUSTMENT",
+                      key: "brightness",
+                      value: Number(e.target.value),
+                    })
+                  }
+                  className="w-full h-1.5"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-gray-300">
+                  <label htmlFor="pfp-adj-contrast">{t("contrast_adj")}</label>
+                  <span>{adjustments.contrast}%</span>
+                </div>
+                <input
+                  id="pfp-adj-contrast"
+                  type="range"
+                  min="50"
+                  max="200"
+                  value={adjustments.contrast}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_ADJUSTMENT",
+                      key: "contrast",
+                      value: Number(e.target.value),
+                    })
+                  }
+                  className="w-full h-1.5"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-gray-300">
+                  <label htmlFor="pfp-adj-saturate">{t("saturation")}</label>
+                  <span>{adjustments.saturate}%</span>
+                </div>
+                <input
+                  id="pfp-adj-saturate"
+                  type="range"
+                  min="0"
+                  max="200"
+                  value={adjustments.saturate}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_ADJUSTMENT",
+                      key: "saturate",
+                      value: Number(e.target.value),
+                    })
+                  }
+                  className="w-full h-1.5"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-gray-300">
+                  <label htmlFor="pfp-adj-blur">{t("blur_adj")}</label>
+                  <span>{adjustments.blur}px</span>
+                </div>
+                <input
+                  id="pfp-adj-blur"
+                  type="range"
+                  min="0"
+                  max="10"
+                  step="0.5"
+                  value={adjustments.blur}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_ADJUSTMENT",
+                      key: "blur",
+                      value: Number(e.target.value),
+                    })
+                  }
+                  className="w-full h-1.5"
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

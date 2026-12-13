@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { EditorAction } from "@/state/editorReducer";
 import {
-  createInitialEditorState,
-  editorReducer,
-} from "@/state/editorReducer";
+  createInitialHistoryState,
+  historyReducer,
+} from "@/state/historyReducer";
 import { renderAvatar } from "@/utils/canvasRenderer";
 import { validateImageFile } from "@/utils/fileValidation";
 import { ensureFontLoaded } from "@/utils/fontLoader";
@@ -13,33 +14,58 @@ import { BorderPanel } from "./BorderPanel";
 import { TextPanel } from "./TextPanel";
 import { CanvasPreview } from "./CanvasPreview";
 
+function isTextInputElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
 export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   initialSize = 400,
 }) => {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
 
   const [imgElement, setImgElement] = useState<HTMLImageElement | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fontVersion, setFontVersion] = useState(0);
+  const [renderVersion, setRenderVersion] = useState(0);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
 
-  const [state, dispatch] = useReducer(
-    editorReducer,
+  const [history, dispatchHistory] = useReducer(
+    historyReducer,
     initialSize,
-    createInitialEditorState
+    createInitialHistoryState
   );
+
+  const state = history.present;
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+
+  const dispatchEditor = useCallback((action: EditorAction) => {
+    dispatchHistory({ type: "EDITOR", action });
+  }, []);
 
   const maxPositionOffset = Math.round(
     state.exportSize * Math.max(1, state.zoom)
   );
 
-  // Clean up object URL on unmount
+  // Clean up object URL & timers on unmount
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
+      }
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
       }
     };
   }, []);
@@ -66,7 +92,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         }
         objectUrlRef.current = nextUrl;
         setImgElement(img);
-        dispatch({ type: "AUTO_CENTER" });
+        dispatchEditor({ type: "AUTO_CENTER" });
       };
 
       img.onerror = () => {
@@ -76,8 +102,49 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
       img.src = nextUrl;
     },
-    [t]
+    [dispatchEditor, t]
   );
+
+  // Global paste (Ctrl+V) to load an image directly from clipboard
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of Array.from(items)) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            handleFileSelected(file);
+            return;
+          }
+        }
+      }
+    };
+
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [handleFileSelected]);
+
+  // Global Undo/Redo keyboard shortcuts (Ctrl/Cmd + Z / Y)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || isTextInputElement(e.target)) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        dispatchHistory({ type: "UNDO" });
+      } else if (key === "y" || (key === "z" && e.shiftKey)) {
+        e.preventDefault();
+        dispatchHistory({ type: "REDO" });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // Effect 1: Load self-hosted font ONLY when font-related state changes
   const hasText = Boolean(state.textTop || state.textBottom);
@@ -115,6 +182,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
     const rafId = window.requestAnimationFrame(() => {
       renderAvatar(canvas, imgElement, state);
+      setRenderVersion((v) => v + 1);
     });
 
     return () => {
@@ -124,34 +192,120 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
   const handlePanDelta = useCallback(
     (dx: number, dy: number) => {
-      dispatch({ type: "PAN_BY", dx, dy, maxOffset: maxPositionOffset });
+      dispatchEditor({ type: "PAN_BY", dx, dy, maxOffset: maxPositionOffset });
     },
-    [maxPositionOffset]
+    [dispatchEditor, maxPositionOffset]
   );
 
+  const handleZoomAtPoint = useCallback(
+    (nextZoom: number, cursorOffsetX: number, cursorOffsetY: number) => {
+      dispatchEditor({
+        type: "ZOOM_AT_POINT",
+        nextZoom,
+        cursorOffsetX,
+        cursorOffsetY,
+      });
+    },
+    [dispatchEditor]
+  );
+
+  const handleZoomBy = useCallback(
+    (delta: number) => {
+      dispatchEditor({ type: "ZOOM_BY", delta });
+    },
+    [dispatchEditor]
+  );
+
+  const handleRotateBy = useCallback(
+    (delta: number) => {
+      dispatchEditor({ type: "ROTATE_BY", delta });
+    },
+    [dispatchEditor]
+  );
+
+  const handleAutoCenter = useCallback(() => {
+    dispatchEditor({ type: "AUTO_CENTER" });
+  }, [dispatchEditor]);
+
+  const createExportCanvas = useCallback((): HTMLCanvasElement | null => {
+    if (!imgElement) return null;
+    if (state.exportFormat !== "jpeg") {
+      return canvasRef.current;
+    }
+    const offscreen = document.createElement("canvas");
+    renderAvatar(offscreen, imgElement, state, {
+      forceOpaqueBackground: true,
+    });
+    return offscreen;
+  }, [imgElement, state]);
+
   const handleDownload = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !imgElement) return;
+    const targetCanvas = createExportCanvas();
+    if (!targetCanvas || !imgElement) return;
 
-    const fileName = t("file_name");
+    const mimeType = `image/${state.exportFormat}`;
+    const ext = state.exportFormat === "jpeg" ? "jpg" : state.exportFormat;
+    const fileName = `${t("file_name")}.${ext}`;
+    const quality = state.exportFormat === "png" ? undefined : 0.92;
 
-    if (typeof canvas.toBlob === "function") {
-      canvas.toBlob((blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.download = fileName;
-        link.href = url;
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }, "image/png");
+    if (typeof targetCanvas.toBlob === "function") {
+      targetCanvas.toBlob(
+        (blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.download = fileName;
+          link.href = url;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        mimeType,
+        quality
+      );
       return;
     }
 
     const link = document.createElement("a");
     link.download = fileName;
-    link.href = canvas.toDataURL("image/png");
+    link.href = targetCanvas.toDataURL(mimeType, quality);
     link.click();
+  }, [createExportCanvas, imgElement, state.exportFormat, t]);
+
+  const handleCopyToClipboard = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !imgElement) return;
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard?.write ||
+      typeof ClipboardItem === "undefined"
+    ) {
+      setErrorMessage(t("error_clipboard_unsupported"));
+      return;
+    }
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        setErrorMessage(t("error_clipboard_failed"));
+        return;
+      }
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": blob }),
+        ]);
+        setErrorMessage(null);
+        setCopiedFeedback(true);
+        if (copiedTimerRef.current !== null) {
+          window.clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = window.setTimeout(
+          () => setCopiedFeedback(false),
+          2000
+        );
+      } catch {
+        setErrorMessage(t("error_clipboard_failed"));
+      }
+    }, "image/png");
   }, [imgElement, t]);
 
   return (
@@ -162,7 +316,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           <p className="text-lg font-black italic">{t("editor_title")}</p>
           <button
             type="button"
-            onClick={() => dispatch({ type: "RESET_ALL", initialSize })}
+            onClick={() => dispatchEditor({ type: "RESET_ALL", initialSize })}
             className="text-[11px] shrink-0 bg-red-600 px-2.5 py-1.5 rounded hover:bg-red-700 transition-colors uppercase font-bold cursor-pointer"
           >
             {t("reset_btn")}
@@ -173,17 +327,23 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           hasImage={Boolean(imgElement)}
           shape={state.shape}
           exportSize={state.exportSize}
-          filter={state.filter}
+          exportFormat={state.exportFormat}
+          filterPreset={state.filterPreset}
+          adjustments={state.adjustments}
           isMirrored={state.isMirrored}
+          isFlippedV={state.isFlippedV}
           onFileSelected={handleFileSelected}
-          dispatch={dispatch}
+          dispatch={dispatchEditor}
         />
 
         <TransformPanel
           zoom={state.zoom}
+          rotation={state.rotation}
           position={state.position}
           maxPositionOffset={maxPositionOffset}
-          dispatch={dispatch}
+          backgroundMode={state.backgroundMode}
+          backgroundColor={state.backgroundColor}
+          dispatch={dispatchEditor}
         />
 
         <BorderPanel
@@ -191,7 +351,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           borderOpacity={state.borderOpacity}
           gradientAngle={state.gradientAngle}
           colors={state.colors}
-          dispatch={dispatch}
+          dispatch={dispatchEditor}
         />
 
         <TextPanel
@@ -205,18 +365,31 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           textColor={state.textColor}
           textOutlineColor={state.textOutlineColor}
           textOutlineWidth={state.textOutlineWidth}
-          dispatch={dispatch}
+          dispatch={dispatchEditor}
         />
       </div>
 
-      {/* Right Column: Preview & Download */}
+      {/* Right Column: Interactive Preview & Export */}
       <CanvasPreview
         canvasRef={canvasRef}
         hasImage={Boolean(imgElement)}
         exportSize={state.exportSize}
+        exportFormat={state.exportFormat}
+        zoom={state.zoom}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        renderVersion={renderVersion}
+        copiedFeedback={copiedFeedback}
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
         onPanDelta={handlePanDelta}
+        onZoomAtPoint={handleZoomAtPoint}
+        onZoomBy={handleZoomBy}
+        onRotateBy={handleRotateBy}
+        onAutoCenter={handleAutoCenter}
+        onUndo={() => dispatchHistory({ type: "UNDO" })}
+        onRedo={() => dispatchHistory({ type: "REDO" })}
+        onCopy={handleCopyToClipboard}
         onDownload={handleDownload}
       />
     </div>

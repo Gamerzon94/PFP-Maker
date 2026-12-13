@@ -1,14 +1,26 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { ColorStop, EditorAction } from "@/state/editorReducer";
+import { GRADIENT_PRESETS } from "@/utils/presets";
 
 interface BorderPanelProps {
   borderWidth: number;
   borderOpacity: number;
   gradientAngle: number;
   colors: ColorStop[];
-  dispatch: React.Dispatch<EditorAction>;
+  dispatch: (action: EditorAction) => void;
 }
+
+const PRESET_LABEL_KEYS = {
+  indigo_pulse: "preset_indigo_pulse",
+  sunset: "preset_sunset",
+  cyber_neon: "preset_cyber_neon",
+  ocean: "preset_ocean",
+  gold: "preset_gold",
+  open_to_work: "preset_open_to_work",
+  crimson: "preset_crimson",
+  monochrome: "preset_monochrome",
+} as const;
 
 export const BorderPanel: React.FC<BorderPanelProps> = ({
   borderWidth,
@@ -92,6 +104,40 @@ export const BorderPanel: React.FC<BorderPanelProps> = ({
         />
       </div>
 
+      {/* Quick Gradient Presets */}
+      <div className="space-y-1.5">
+        <span className="text-[11px] text-gray-300 block">
+          {t("border_presets")}
+        </span>
+        <div className="grid grid-cols-8 gap-1.5">
+          {GRADIENT_PRESETS.map((preset) => {
+            const labelKey =
+              PRESET_LABEL_KEYS[preset.id as keyof typeof PRESET_LABEL_KEYS];
+            const label = labelKey ? t(labelKey) : preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                title={label}
+                aria-label={label}
+                onClick={() =>
+                  dispatch({
+                    type: "APPLY_GRADIENT_PRESET",
+                    colors: preset.colors,
+                    angle: preset.angle,
+                  })
+                }
+                className="h-6 rounded-md border border-gray-600 hover:scale-110 hover:border-white transition-transform cursor-pointer"
+                style={{
+                  background: `linear-gradient(${preset.angle}deg, ${preset.colors.join(", ")})`,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Custom Color Stops */}
       <div className="space-y-1.5">
         <span className="text-[11px] text-gray-300 block">
           {t("border_colors")}
