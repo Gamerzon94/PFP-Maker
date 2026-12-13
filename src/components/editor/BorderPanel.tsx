@@ -1,0 +1,138 @@
+import React from "react";
+import { useTranslation } from "react-i18next";
+import type { ColorStop, EditorAction } from "@/state/editorReducer";
+
+interface BorderPanelProps {
+  borderWidth: number;
+  borderOpacity: number;
+  gradientAngle: number;
+  colors: ColorStop[];
+  dispatch: React.Dispatch<EditorAction>;
+}
+
+export const BorderPanel: React.FC<BorderPanelProps> = ({
+  borderWidth,
+  borderOpacity,
+  gradientAngle,
+  colors,
+  dispatch,
+}) => {
+  const { t } = useTranslation();
+
+  return (
+    <div className="bg-gray-800 p-3 rounded-xl space-y-3 border border-gray-700/50">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex justify-between text-[11px]">
+            <label htmlFor="pfp-border-width">{t("border")}</label>
+            <span>{borderWidth}px</span>
+          </div>
+          <input
+            id="pfp-border-width"
+            type="range"
+            min="0"
+            max="120"
+            value={borderWidth}
+            onChange={(e) =>
+              dispatch({
+                type: "SET_FIELD",
+                field: "borderWidth",
+                value: Number(e.target.value),
+              })
+            }
+            className="w-full h-1.5"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <div className="flex justify-between text-[11px]">
+            <label htmlFor="pfp-border-opacity">{t("opacity")}</label>
+            <span>{Math.round(borderOpacity * 100)}%</span>
+          </div>
+          <input
+            id="pfp-border-opacity"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={borderOpacity}
+            onChange={(e) =>
+              dispatch({
+                type: "SET_FIELD",
+                field: "borderOpacity",
+                value: Number(e.target.value),
+              })
+            }
+            className="w-full h-1.5"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="pfp-gradient-angle"
+          className="text-[11px] font-bold tracking-wider block"
+        >
+          {t("rotate_border")}: {Math.round(gradientAngle)}°
+        </label>
+        <input
+          id="pfp-gradient-angle"
+          type="range"
+          min="0"
+          max="360"
+          value={gradientAngle}
+          onChange={(e) =>
+            dispatch({
+              type: "SET_FIELD",
+              field: "gradientAngle",
+              value: Number(e.target.value),
+            })
+          }
+          className="w-full h-1.5"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-[11px] text-gray-300 block">
+          {t("border_colors")}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {colors.map((stop, index) => (
+            <div key={stop.id} className="relative group">
+              <input
+                type="color"
+                aria-label={`${t("color_stop")} ${index + 1}`}
+                value={stop.hex}
+                onChange={(e) =>
+                  dispatch({
+                    type: "UPDATE_COLOR",
+                    id: stop.id,
+                    hex: e.target.value,
+                  })
+                }
+                className="w-8 h-8 rounded-lg border-2 border-gray-700 cursor-pointer"
+              />
+              <button
+                type="button"
+                aria-label={`${t("remove_color")} ${index + 1}`}
+                onClick={() => dispatch({ type: "REMOVE_COLOR", id: stop.id })}
+                className="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-500 text-white text-[10px] w-4 h-4 flex items-center justify-center rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            aria-label={t("add_color")}
+            title={t("add_color")}
+            onClick={() => dispatch({ type: "ADD_COLOR" })}
+            className="w-8 h-8 rounded-lg border-2 border-dashed border-gray-500 text-gray-300 hover:border-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

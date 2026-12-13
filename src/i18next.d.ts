@@ -1,11 +1,11 @@
-import 'i18next';
-import { defaultTranslations } from './i18n';
+import "i18next";
+import type { en } from "./locales/en";
 
-declare module 'i18next' {
+declare module "i18next" {
   interface CustomTypeOptions {
-    defaultNS: 'translation';
+    defaultNS: "translation";
     resources: {
-      translation: typeof defaultTranslations;
+      translation: typeof en;
     };
   }
 }
