@@ -44,6 +44,7 @@ function deriveCoalesceKey(action: EditorAction): string | null {
         action.field === "rotation" ||
         action.field === "borderWidth" ||
         action.field === "borderGlowIntensity" ||
+        action.field === "borderPatternRepeat" ||
         action.field === "borderOpacity" ||
         action.field === "gradientAngle" ||
         action.field === "fontSize" ||

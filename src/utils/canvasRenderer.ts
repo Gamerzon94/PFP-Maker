@@ -1,5 +1,6 @@
 import type {
   BorderBadge,
+  BorderColorMode,
   ColorStop,
   EditorState,
 } from "@/state/editorReducer";
@@ -62,19 +63,64 @@ function createBorderStrokeStyle(
   size: number,
   colors: readonly ColorStop[],
   opacity: number,
-  gradientAngle: number
+  gradientAngle: number,
+  colorMode: BorderColorMode = "gradient",
+  repeat = 1,
+  center: { x: number; y: number } = { x: size / 2, y: size / 2 },
+  radius = size / 2
 ): string | CanvasGradient {
   if (colors.length === 1) {
     return hexToRGBA(colors[0].hex, opacity);
   }
 
+  const reps = Math.max(1, Math.min(6, Math.round(repeat)));
   const angleRad = (gradientAngle * Math.PI) / 180;
-  const x1 = size / 2 - (size / 2) * Math.cos(angleRad);
-  const y1 = size / 2 - (size / 2) * Math.sin(angleRad);
-  const x2 = size / 2 + (size / 2) * Math.cos(angleRad);
-  const y2 = size / 2 + (size / 2) * Math.sin(angleRad);
+
+  if (
+    (colorMode === "segments" || colorMode === "conic") &&
+    typeof ctx.createConicGradient === "function"
+  ) {
+    // Start at 12 o'clock when gradientAngle === 0
+    const grad = ctx.createConicGradient(
+      angleRad - Math.PI / 2,
+      center.x,
+      center.y
+    );
+    const total = colors.length * reps;
+
+    if (colorMode === "segments") {
+      for (let i = 0; i < total; i++) {
+        const rgba = hexToRGBA(colors[i % colors.length].hex, opacity);
+        grad.addColorStop(i / total, rgba);
+        grad.addColorStop((i + 1) / total, rgba);
+      }
+    } else {
+      // Seamless smooth conic ring: wrap final stop back to color[0]
+      for (let i = 0; i <= total; i++) {
+        const rgba = hexToRGBA(colors[i % colors.length].hex, opacity);
+        grad.addColorStop(i / total, rgba);
+      }
+    }
+    return grad;
+  }
+
+  const x1 = center.x - radius * Math.cos(angleRad);
+  const y1 = center.y - radius * Math.sin(angleRad);
+  const x2 = center.x + radius * Math.cos(angleRad);
+  const y2 = center.y + radius * Math.sin(angleRad);
 
   const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+
+  if (colorMode === "stripes" || colorMode === "segments") {
+    const total = colors.length * reps;
+    for (let i = 0; i < total; i++) {
+      const rgba = hexToRGBA(colors[i % colors.length].hex, opacity);
+      grad.addColorStop(i / total, rgba);
+      grad.addColorStop((i + 1) / total, rgba);
+    }
+    return grad;
+  }
+
   colors.forEach((stop, i) => {
     grad.addColorStop(
       i / (colors.length - 1),
@@ -91,23 +137,17 @@ function createBadgeRingStyle(
   state: EditorState
 ): string | CanvasGradient {
   if (badge.frameStyle === "borderMatch" && state.colors.length > 0) {
-    if (state.colors.length === 1) {
-      return hexToRGBA(state.colors[0].hex, state.borderOpacity);
-    }
-    const angleRad = (state.gradientAngle * Math.PI) / 180;
-    const grad = ctx.createLinearGradient(
-      -radius * Math.cos(angleRad),
-      -radius * Math.sin(angleRad),
-      radius * Math.cos(angleRad),
-      radius * Math.sin(angleRad)
+    return createBorderStrokeStyle(
+      ctx,
+      radius * 2,
+      state.colors,
+      state.borderOpacity,
+      state.gradientAngle,
+      state.borderColorMode,
+      state.borderPatternRepeat,
+      { x: 0, y: 0 },
+      radius
     );
-    state.colors.forEach((stop, i) => {
-      grad.addColorStop(
-        i / (state.colors.length - 1),
-        hexToRGBA(stop.hex, state.borderOpacity)
-      );
-    });
-    return grad;
   }
 
   return badge.frameColor;
@@ -375,6 +415,244 @@ function renderFeatheredPhotoLayer(
   return true;
 }
 
+let cachedPixelCanvases: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+
+function getPixelLowResCanvases(
+  grid: number
+): [HTMLCanvasElement, HTMLCanvasElement] | null {
+  if (typeof document === "undefined") return null;
+
+  if (!cachedPixelCanvases) {
+    cachedPixelCanvases = [
+      document.createElement("canvas"),
+      document.createElement("canvas"),
+    ];
+  }
+
+  for (const c of cachedPixelCanvases) {
+    if (c.width !== grid) c.width = grid;
+    if (c.height !== grid) c.height = grid;
+  }
+
+  return cachedPixelCanvases;
+}
+
+function snapCanvasAlphaHard(
+  ctx: CanvasRenderingContext2D,
+  grid: number,
+  threshold = 100
+): void {
+  if (
+    typeof ctx.getImageData !== "function" ||
+    typeof ctx.putImageData !== "function"
+  ) {
+    return;
+  }
+  const imgData = ctx.getImageData(0, 0, grid, grid);
+  const data = imgData.data;
+  for (let i = 3; i < data.length; i += 4) {
+    data[i] = data[i] >= threshold ? 255 : 0;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function renderPixelatedPhotoLayer(
+  ctx: CanvasRenderingContext2D,
+  imgElement: HTMLImageElement,
+  state: EditorState,
+  s: number
+): boolean {
+  const fullCanvases = getFeatherCanvases(s);
+  if (!fullCanvases) return false;
+
+  const pixelBlock = Math.max(4, Math.round(s / 56));
+  const grid = Math.max(24, Math.round(s / pixelBlock));
+  const lowCanvases = getPixelLowResCanvases(grid);
+  if (!lowCanvases) return false;
+
+  const [photoCanvas] = fullCanvases;
+  const [maskLow] = lowCanvases;
+  const photoCtx = photoCanvas.getContext("2d");
+  const maskCtx = maskLow.getContext("2d");
+  if (!photoCtx || !maskCtx) return false;
+
+  // 1. Render unclipped full-res photo into offscreen buffer
+  photoCtx.save();
+  photoCtx.globalCompositeOperation = "source-over";
+  photoCtx.filter = "none";
+  photoCtx.clearRect(0, 0, s, s);
+
+  if (state.backgroundMode === "solid") {
+    photoCtx.fillStyle = state.backgroundColor;
+    photoCtx.fillRect(0, 0, s, s);
+  }
+  photoCtx.filter = buildCanvasFilter(state.adjustments);
+
+  const imgWidth = imgElement.naturalWidth || imgElement.width || 1;
+  const imgHeight = imgElement.naturalHeight || imgElement.height || 1;
+  const ratio = imgWidth / imgHeight;
+  let baseW = s;
+  let baseH = s;
+  if (ratio > 1) baseW = s * ratio;
+  else baseH = s / ratio;
+  const finalW = baseW * state.zoom;
+  const finalH = baseH * state.zoom;
+
+  photoCtx.translate(s / 2 + state.position.x, s / 2 + state.position.y);
+  if (state.rotation !== 0) {
+    photoCtx.rotate((state.rotation * Math.PI) / 180);
+  }
+  const scaleX = state.isMirrored ? -1 : 1;
+  const scaleY = state.isFlippedV ? -1 : 1;
+  if (scaleX !== 1 || scaleY !== 1) {
+    photoCtx.scale(scaleX, scaleY);
+  }
+  photoCtx.drawImage(imgElement, -finalW / 2, -finalH / 2, finalW, finalH);
+  photoCtx.restore();
+
+  // 2. Build crisp 8-bit stepped shape mask on low-res grid
+  maskCtx.save();
+  maskCtx.globalCompositeOperation = "source-over";
+  maskCtx.filter = "none";
+  maskCtx.clearRect(0, 0, grid, grid);
+  createShapePath(maskCtx, state.shape, grid);
+  maskCtx.fillStyle = "#ffffff";
+  maskCtx.fill();
+  maskCtx.restore();
+  snapCanvasAlphaHard(maskCtx, grid, 110);
+
+  // 3. Mask the photo with crisp nearest-neighbor scaling
+  photoCtx.save();
+  photoCtx.filter = "none";
+  photoCtx.globalCompositeOperation = "destination-in";
+  photoCtx.imageSmoothingEnabled = false;
+  photoCtx.drawImage(maskLow, 0, 0, s, s);
+  photoCtx.restore();
+
+  ctx.drawImage(photoCanvas, 0, 0);
+  return true;
+}
+
+function renderPixelBorderLayer(
+  ctx: CanvasRenderingContext2D,
+  state: EditorState,
+  s: number
+): boolean {
+  const pixelBlock = Math.max(4, Math.round(s / 56));
+  const grid = Math.max(24, Math.round(s / pixelBlock));
+  const lowCanvases = getPixelLowResCanvases(grid);
+  if (!lowCanvases) return false;
+
+  const [, borderLow] = lowCanvases;
+  const bCtx = borderLow.getContext("2d");
+  if (!bCtx) return false;
+
+  const lowBorderWidth = Math.max(1.15, (state.borderWidth / s) * grid);
+
+  bCtx.save();
+  bCtx.globalCompositeOperation = "source-over";
+  bCtx.filter = "none";
+  bCtx.clearRect(0, 0, grid, grid);
+  createShapePath(bCtx, state.shape, grid);
+  bCtx.clip();
+
+  if (createShapeInnerLinesPath(bCtx, state.shape, grid)) {
+    bCtx.strokeStyle = createBorderStrokeStyle(
+      bCtx,
+      grid,
+      state.colors,
+      0.85,
+      state.gradientAngle,
+      state.borderColorMode,
+      state.borderPatternRepeat
+    );
+    bCtx.lineWidth = Math.max(1, lowBorderWidth * 0.28);
+    bCtx.stroke();
+  }
+
+  bCtx.strokeStyle = createBorderStrokeStyle(
+    bCtx,
+    grid,
+    state.colors,
+    1,
+    state.gradientAngle,
+    state.borderColorMode,
+    state.borderPatternRepeat
+  );
+  bCtx.lineWidth = lowBorderWidth * 2;
+  bCtx.lineJoin = "round";
+  createShapePath(bCtx, state.shape, grid);
+  bCtx.stroke();
+  bCtx.restore();
+
+  snapCanvasAlphaHard(bCtx, grid, 100);
+
+  ctx.save();
+  ctx.globalAlpha = state.borderOpacity;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(borderLow, 0, 0, s, s);
+  ctx.restore();
+  return true;
+}
+
+function renderDoubleBorderLayer(
+  ctx: CanvasRenderingContext2D,
+  state: EditorState,
+  s: number
+): boolean {
+  const fullCanvases = getFeatherCanvases(s);
+  if (!fullCanvases) return false;
+
+  const [, bufCanvas] = fullCanvases;
+  const bufCtx = bufCanvas.getContext("2d");
+  if (!bufCtx) return false;
+
+  const strokeStyle = createBorderStrokeStyle(
+    bufCtx,
+    s,
+    state.colors,
+    state.borderOpacity,
+    state.gradientAngle,
+    state.borderColorMode,
+    state.borderPatternRepeat
+  );
+
+  const outerRing = Math.max(1.5, state.borderWidth * 0.36);
+  const gapOuter = state.borderWidth * 0.66;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = "source-over";
+  bufCtx.filter = "none";
+  bufCtx.clearRect(0, 0, s, s);
+  createShapePath(bufCtx, state.shape, s);
+  bufCtx.clip();
+
+  // Fill full band [0..W]
+  bufCtx.strokeStyle = strokeStyle;
+  bufCtx.lineWidth = state.borderWidth * 2;
+  bufCtx.lineJoin = "round";
+  createShapePath(bufCtx, state.shape, s);
+  bufCtx.stroke();
+
+  // Punch out [0..0.66*W] so only inner ring [0.66*W..W] remains
+  bufCtx.globalCompositeOperation = "destination-out";
+  bufCtx.strokeStyle = "#ffffff";
+  bufCtx.lineWidth = gapOuter * 2;
+  createShapePath(bufCtx, state.shape, s);
+  bufCtx.stroke();
+
+  // Paint crisp outer ring [0..0.36*W] on top
+  bufCtx.globalCompositeOperation = "source-over";
+  bufCtx.strokeStyle = strokeStyle;
+  bufCtx.lineWidth = outerRing * 2;
+  createShapePath(bufCtx, state.shape, s);
+  bufCtx.stroke();
+  bufCtx.restore();
+
+  ctx.drawImage(bufCanvas, 0, 0);
+  return true;
+}
+
 export function renderAvatar(
   canvas: HTMLCanvasElement,
   imgElement: HTMLImageElement,
@@ -422,10 +700,19 @@ export function renderAvatar(
     ctx.scale(sceneLayout.scale, sceneLayout.scale);
   }
 
-  // 1. Clipped background + image layer (with optional feathered transparent edge)
+  // 1. Clipped background + image layer (feathered for "fade", stepped for "pixel", smooth otherwise)
   const useFadeBorder =
     state.borderStyle === "fade" && state.borderWidth > 0;
-  if (!useFadeBorder || !renderFeatheredPhotoLayer(ctx, imgElement, state, s)) {
+  const usePixelBorder = state.borderStyle === "pixel";
+  if (useFadeBorder) {
+    if (!renderFeatheredPhotoLayer(ctx, imgElement, state, s)) {
+      drawClippedPhotoLayer(ctx, imgElement, state, s);
+    }
+  } else if (usePixelBorder) {
+    if (!renderPixelatedPhotoLayer(ctx, imgElement, state, s)) {
+      drawClippedPhotoLayer(ctx, imgElement, state, s);
+    }
+  } else {
     drawClippedPhotoLayer(ctx, imgElement, state, s);
   }
 
@@ -435,88 +722,163 @@ export function renderAvatar(
     state.borderWidth > 0 &&
     state.colors.length > 0
   ) {
-    // 2a. Interior decorative lines stay clipped inside the shape
-    ctx.save();
-    createShapePath(ctx, state.shape, s);
-    ctx.clip();
-    if (createShapeInnerLinesPath(ctx, state.shape, s)) {
-      ctx.strokeStyle = createBorderStrokeStyle(
-        ctx,
-        s,
-        state.colors,
-        state.borderOpacity * 0.85,
-        state.gradientAngle
-      );
-      ctx.lineWidth = Math.max(1.5, Math.min(state.borderWidth * 0.22, s * 0.02));
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.stroke();
-    }
-
-    // 2b. Outer border frame:
-    // - "solid": clipped to shape so stroke sits cleanly inward
-    // - "soft": unclipped bidirectional glow radiating both inward and outward
-    if (state.borderStyle === "solid") {
-      ctx.strokeStyle = createBorderStrokeStyle(
-        ctx,
-        s,
-        state.colors,
-        state.borderOpacity,
-        state.gradientAngle
-      );
-      ctx.lineWidth = state.borderWidth * 2;
-      ctx.lineJoin = "round";
-      createShapePath(ctx, state.shape, s);
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      ctx.restore();
-      const { strokeWidth, blurPx } = getSoftBorderGlowMetrics(
-        s,
-        state.borderWidth
-      );
-      const strokeStyle = createBorderStrokeStyle(
-        ctx,
-        s,
-        state.colors,
-        state.borderOpacity,
-        state.gradientAngle
-      );
-      const scaledBlur = Math.max(1.5, blurPx * sceneLayout.scale);
-      const intensity = Math.min(1, Math.max(0, state.borderGlowIntensity / 100));
-
-      // Pass 1: Wide bidirectional soft halo (inward + outward)
-      ctx.save();
-      ctx.filter = `blur(${scaledBlur.toFixed(1)}px)`;
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = strokeWidth;
-      ctx.lineJoin = "round";
-      createShapePath(ctx, state.shape, s);
-      ctx.stroke();
-      ctx.restore();
-
-      // Pass 2: Progressive center-core density (hides the photo seam at high values while staying soft on both edges)
-      if (intensity > 0) {
+    if (state.borderStyle === "pixel") {
+      if (!renderPixelBorderLayer(ctx, state, s)) {
+        // Fallback for non-DOM test contexts
         ctx.save();
-        ctx.globalAlpha = Math.min(1, intensity * 1.15);
-        ctx.filter = `blur(${Math.max(1, scaledBlur * 0.35).toFixed(1)}px)`;
+        createShapePath(ctx, state.shape, s);
+        ctx.clip();
+        ctx.strokeStyle = createBorderStrokeStyle(
+          ctx,
+          s,
+          state.colors,
+          state.borderOpacity,
+          state.gradientAngle,
+          state.borderColorMode,
+          state.borderPatternRepeat
+        );
+        ctx.lineWidth = state.borderWidth * 2;
+        createShapePath(ctx, state.shape, s);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      // 2a. Interior decorative lines stay clipped inside the shape
+      ctx.save();
+      createShapePath(ctx, state.shape, s);
+      ctx.clip();
+      if (createShapeInnerLinesPath(ctx, state.shape, s)) {
+        ctx.strokeStyle = createBorderStrokeStyle(
+          ctx,
+          s,
+          state.colors,
+          state.borderOpacity * 0.85,
+          state.gradientAngle,
+          state.borderColorMode,
+          state.borderPatternRepeat
+        );
+        ctx.lineWidth = Math.max(
+          1.5,
+          Math.min(state.borderWidth * 0.22, s * 0.02)
+        );
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      }
+
+      // 2b. Outer border frame by style
+      if (state.borderStyle === "solid") {
+        ctx.strokeStyle = createBorderStrokeStyle(
+          ctx,
+          s,
+          state.colors,
+          state.borderOpacity,
+          state.gradientAngle,
+          state.borderColorMode,
+          state.borderPatternRepeat
+        );
+        ctx.lineWidth = state.borderWidth * 2;
+        ctx.lineJoin = "round";
+        createShapePath(ctx, state.shape, s);
+        ctx.stroke();
+        ctx.restore();
+      } else if (state.borderStyle === "dashed") {
+        const dashLen = Math.max(8, Math.min(state.borderWidth * 1.15, s * 0.14));
+        const gapLen = Math.max(6, Math.min(state.borderWidth * 0.75, s * 0.09));
+        if (typeof ctx.setLineDash === "function") {
+          ctx.setLineDash([dashLen, gapLen]);
+        }
+        ctx.strokeStyle = createBorderStrokeStyle(
+          ctx,
+          s,
+          state.colors,
+          state.borderOpacity,
+          state.gradientAngle,
+          state.borderColorMode,
+          state.borderPatternRepeat
+        );
+        ctx.lineWidth = state.borderWidth * 2;
+        ctx.lineCap = "butt";
+        ctx.lineJoin = "miter";
+        createShapePath(ctx, state.shape, s);
+        ctx.stroke();
+        ctx.restore();
+      } else if (state.borderStyle === "double") {
+        ctx.restore();
+        if (!renderDoubleBorderLayer(ctx, state, s)) {
+          ctx.save();
+          createShapePath(ctx, state.shape, s);
+          ctx.clip();
+          ctx.strokeStyle = createBorderStrokeStyle(
+            ctx,
+            s,
+            state.colors,
+            state.borderOpacity,
+            state.gradientAngle,
+            state.borderColorMode,
+            state.borderPatternRepeat
+          );
+          ctx.lineWidth = Math.max(1.5, state.borderWidth * 0.36) * 2;
+          ctx.lineJoin = "round";
+          createShapePath(ctx, state.shape, s);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        // "soft": unclipped bidirectional glow radiating both inward and outward
+        ctx.restore();
+        const { strokeWidth, blurPx } = getSoftBorderGlowMetrics(
+          s,
+          state.borderWidth
+        );
+        const strokeStyle = createBorderStrokeStyle(
+          ctx,
+          s,
+          state.colors,
+          state.borderOpacity,
+          state.gradientAngle,
+          state.borderColorMode,
+          state.borderPatternRepeat
+        );
+        const scaledBlur = Math.max(1.5, blurPx * sceneLayout.scale);
+        const intensity = Math.min(
+          1,
+          Math.max(0, state.borderGlowIntensity / 100)
+        );
+
+        // Pass 1: Wide bidirectional soft halo (inward + outward)
+        ctx.save();
+        ctx.filter = `blur(${scaledBlur.toFixed(1)}px)`;
         ctx.strokeStyle = strokeStyle;
-        ctx.lineWidth = strokeWidth * (0.45 + 0.25 * intensity);
+        ctx.lineWidth = strokeWidth;
         ctx.lineJoin = "round";
         createShapePath(ctx, state.shape, s);
         ctx.stroke();
         ctx.restore();
 
-        if (intensity > 0.35) {
+        // Pass 2: Progressive center-core density
+        if (intensity > 0) {
           ctx.save();
-          ctx.globalAlpha = Math.min(1, (intensity - 0.35) / 0.65);
-          ctx.filter = `blur(${Math.max(0.8, scaledBlur * 0.14).toFixed(1)}px)`;
+          ctx.globalAlpha = Math.min(1, intensity * 1.15);
+          ctx.filter = `blur(${Math.max(1, scaledBlur * 0.35).toFixed(1)}px)`;
           ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = strokeWidth * (0.28 + 0.22 * intensity);
+          ctx.lineWidth = strokeWidth * (0.45 + 0.25 * intensity);
           ctx.lineJoin = "round";
           createShapePath(ctx, state.shape, s);
           ctx.stroke();
           ctx.restore();
+
+          if (intensity > 0.35) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, (intensity - 0.35) / 0.65);
+            ctx.filter = `blur(${Math.max(0.8, scaledBlur * 0.14).toFixed(1)}px)`;
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = strokeWidth * (0.28 + 0.22 * intensity);
+            ctx.lineJoin = "round";
+            createShapePath(ctx, state.shape, s);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
     }

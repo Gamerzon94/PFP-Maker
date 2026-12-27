@@ -28,6 +28,8 @@ function createRenderMockContext() {
     rotate: vi.fn(),
     drawImage: vi.fn(),
     createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    createConicGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    setLineDash: vi.fn(),
     stroke: vi.fn(),
     fill: vi.fn(),
     strokeText: vi.fn(),
@@ -441,5 +443,88 @@ describe("canvasRenderer utilities", () => {
       borderWidth: 30,
     });
     expect(mockCtx.stroke).not.toHaveBeenCalled();
+  });
+
+  it("supports conic, segments, and stripes color patterns with repeats plus dashed, double, and pixel styles", () => {
+    const linearStops: Array<[number, string]> = [];
+    const conicStops: Array<[number, string]> = [];
+    const mockCtx = createRenderMockContext();
+    mockCtx.createLinearGradient.mockImplementation(() => ({
+      addColorStop: vi.fn((offset: number, color: string) => {
+        linearStops.push([offset, color]);
+      }),
+    }));
+    mockCtx.createConicGradient.mockImplementation(() => ({
+      addColorStop: vi.fn((offset: number, color: string) => {
+        conicStops.push([offset, color]);
+      }),
+    }));
+
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const mainImg = { naturalWidth: 500, naturalHeight: 500 } as HTMLImageElement;
+    const twoColors = [
+      { id: "c1", hex: "#ff0000" },
+      { id: "c2", hex: "#0000ff" },
+    ];
+
+    // Hard-cut segments with 3x repeats -> 6 segments => 12 paired hard stops on conic gradient
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      colors: twoColors,
+      borderColorMode: "segments",
+      borderPatternRepeat: 3,
+      borderWidth: 30,
+    });
+    expect(mockCtx.createConicGradient).toHaveBeenCalledTimes(1);
+    expect(conicStops).toHaveLength(12);
+    expect(conicStops[0][1]).toBe(conicStops[1][1]); // paired hard stop
+
+    // Seamless conic smooth ring with 2x repeats -> 4 + 1 wrap stop = 5 stops
+    conicStops.length = 0;
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      colors: twoColors,
+      borderColorMode: "conic",
+      borderPatternRepeat: 2,
+      borderWidth: 30,
+    });
+    expect(conicStops).toHaveLength(5);
+    expect(conicStops[0][1]).toBe(conicStops[4][1]);
+
+    // Hard-cut linear stripes with 2x repeats -> 4 stripes => 8 paired stops on linear gradient
+    linearStops.length = 0;
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      colors: twoColors,
+      borderColorMode: "stripes",
+      borderPatternRepeat: 2,
+      borderWidth: 30,
+    });
+    expect(linearStops).toHaveLength(8);
+
+    // Dashed style configures dash array before stroking
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      borderStyle: "dashed",
+      borderWidth: 30,
+    });
+    expect(mockCtx.setLineDash).toHaveBeenCalled();
+
+    // Double and Pixel styles render cleanly
+    for (const style of ["double", "pixel"] as const) {
+      mockCtx.stroke.mockClear();
+      renderAvatar(canvas, mainImg, {
+        ...createInitialEditorState(400),
+        borderStyle: style,
+        borderColorMode: "segments",
+        borderPatternRepeat: 2,
+        borderWidth: 30,
+      });
+      expect(mockCtx.stroke).toHaveBeenCalled();
+    }
   });
 });

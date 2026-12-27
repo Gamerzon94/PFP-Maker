@@ -432,6 +432,8 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
 
         <BorderPanel
           borderStyle={state.borderStyle}
+          borderColorMode={state.borderColorMode}
+          borderPatternRepeat={state.borderPatternRepeat}
           borderWidth={state.borderWidth}
           borderGlowIntensity={state.borderGlowIntensity}
           borderOpacity={state.borderOpacity}

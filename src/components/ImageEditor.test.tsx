@@ -147,5 +147,30 @@ describe("ImageEditor", () => {
     expect(screen.queryByText(/Border Colors/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Center Intensity/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Fade Width/i)).toBeInTheDocument();
+
+    // New border styles (Pixel, Dashed, Double) + Color Pattern modes & repeats
+    fireEvent.click(screen.getByRole("button", { name: /^Pixel$/i }));
+    expect(screen.getByRole("button", { name: /^Pixel$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.queryByLabelText(/Pattern Repeats/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Segments$/i }));
+    expect(screen.getByRole("button", { name: /^Segments$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByLabelText(/Pattern Repeats/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Stripes$/i }));
+    expect(screen.getByLabelText(/Pattern Repeats/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Dashed$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Double$/i }));
+    expect(screen.getByRole("button", { name: /^Double$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 });

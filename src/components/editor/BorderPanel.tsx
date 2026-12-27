@@ -1,16 +1,21 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  BorderBadge,
-  BorderStyle,
-  ColorStop,
-  EditorAction,
+import {
+  MAX_BORDER_REPEAT,
+  MIN_BORDER_REPEAT,
+  type BorderBadge,
+  type BorderColorMode,
+  type BorderStyle,
+  type ColorStop,
+  type EditorAction,
 } from "@/state/editorReducer";
 import { GRADIENT_PRESETS } from "@/utils/presets";
 import { BorderBadgesSection } from "./BorderBadgesSection";
 
 interface BorderPanelProps {
   borderStyle: BorderStyle;
+  borderColorMode: BorderColorMode;
+  borderPatternRepeat: number;
   borderWidth: number;
   borderGlowIntensity: number;
   borderOpacity: number;
@@ -28,11 +33,31 @@ const BORDER_STYLE_OPTIONS: ReadonlyArray<{
   labelKey:
     | "border_style_solid"
     | "border_style_soft"
-    | "border_style_fade";
+    | "border_style_fade"
+    | "border_style_pixel"
+    | "border_style_dashed"
+    | "border_style_double";
 }> = [
   { id: "solid", labelKey: "border_style_solid" },
   { id: "soft", labelKey: "border_style_soft" },
   { id: "fade", labelKey: "border_style_fade" },
+  { id: "pixel", labelKey: "border_style_pixel" },
+  { id: "dashed", labelKey: "border_style_dashed" },
+  { id: "double", labelKey: "border_style_double" },
+];
+
+const BORDER_COLOR_MODES: ReadonlyArray<{
+  id: BorderColorMode;
+  labelKey:
+    | "border_mode_gradient"
+    | "border_mode_conic"
+    | "border_mode_segments"
+    | "border_mode_stripes";
+}> = [
+  { id: "gradient", labelKey: "border_mode_gradient" },
+  { id: "conic", labelKey: "border_mode_conic" },
+  { id: "segments", labelKey: "border_mode_segments" },
+  { id: "stripes", labelKey: "border_mode_stripes" },
 ];
 
 const PRESET_LABEL_KEYS = {
@@ -48,6 +73,8 @@ const PRESET_LABEL_KEYS = {
 
 export const BorderPanel: React.FC<BorderPanelProps> = ({
   borderStyle,
+  borderColorMode,
+  borderPatternRepeat,
   borderWidth,
   borderGlowIntensity,
   borderOpacity,
@@ -61,6 +88,9 @@ export const BorderPanel: React.FC<BorderPanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const isFade = borderStyle === "fade";
+  const hasMultipleColors = colors.length > 1;
+  const supportsRepeat =
+    hasMultipleColors && borderColorMode !== "gradient";
 
   return (
     <div className="bg-gray-800 p-3 rounded-xl space-y-3 border border-gray-700/50">
@@ -182,6 +212,70 @@ export const BorderPanel: React.FC<BorderPanelProps> = ({
 
       {!isFade && (
         <>
+          {/* Color Pattern Selector (only when 2+ colors are configured) */}
+          {hasMultipleColors && (
+            <div className="space-y-2">
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-gray-300 block">
+                  {t("border_color_mode_label")}
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {BORDER_COLOR_MODES.map((mode) => {
+                    const active = borderColorMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          dispatch({
+                            type: "SET_FIELD",
+                            field: "borderColorMode",
+                            value: mode.id,
+                          })
+                        }
+                        className={`min-h-[32px] px-1.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                          active
+                            ? "bg-indigo-600 border-indigo-400 text-white"
+                            : "bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-700"
+                        }`}
+                      >
+                        {t(mode.labelKey)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {supportsRepeat && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-gray-300">
+                    <label htmlFor="pfp-border-repeat">
+                      {t("border_pattern_repeat")}
+                    </label>
+                    <span className="font-mono">{borderPatternRepeat}×</span>
+                  </div>
+                  <input
+                    id="pfp-border-repeat"
+                    type="range"
+                    min={MIN_BORDER_REPEAT}
+                    max={MAX_BORDER_REPEAT}
+                    step="1"
+                    value={borderPatternRepeat}
+                    onChange={(e) =>
+                      dispatch({
+                        type: "SET_FIELD",
+                        field: "borderPatternRepeat",
+                        value: Number(e.target.value),
+                      })
+                    }
+                    className="w-full h-1.5"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1">
             <label
               htmlFor="pfp-gradient-angle"
