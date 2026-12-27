@@ -1842,20 +1842,39 @@ export function computeBadgeCanvasTransform(
   return { cx, cy, diameter, radius, angleRad };
 }
 
+export function getSoftBorderGlowMetrics(
+  exportSize: number,
+  borderWidth: number
+): { strokeWidth: number; blurPx: number; overhang: number } {
+  const bw = Math.max(0, borderWidth);
+  if (bw === 0) {
+    return { strokeWidth: 0, blurPx: 0, overhang: 0 };
+  }
+  const strokeWidth = bw * 1.1;
+  const blurPx = Math.max(2, Math.min(bw * 0.36, exportSize * 0.08));
+  const overhang = strokeWidth / 2 + blurPx * 2.1;
+  return { strokeWidth, blurPx, overhang };
+}
+
 /**
  * Computes a uniform auto-fit scale and centering offset so that any border
- * badges protruding outside `[0..exportSize]` (including their drop shadow)
+ * badges or outer soft-glow halos protruding outside `[0..exportSize]`
  * remain 100% visible inside the exported square without ever being clipped.
  *
- * When no badge overhangs the square canvas bounds, `scale` is `1` and `offset` is `0`.
+ * When nothing overhangs the square canvas bounds, `scale` is `1` and `offset` is `0`.
  */
 export function computeAvatarSceneLayout(
   badges: readonly BadgePlacementInput[],
   shape: Shape,
   exportSize: number,
-  borderWidth: number
+  borderWidth: number,
+  isSoftGlowBorder = false
 ): AvatarSceneLayout {
-  if (badges.length === 0) {
+  const glowOverhang = isSoftGlowBorder
+    ? getSoftBorderGlowMetrics(exportSize, borderWidth).overhang
+    : 0;
+
+  if (badges.length === 0 && glowOverhang === 0) {
     return { scale: 1, offset: 0, badgeTransforms: [] };
   }
 
@@ -1863,7 +1882,7 @@ export function computeAvatarSceneLayout(
     computeBadgeCanvasTransform(badge, shape, exportSize, borderWidth)
   );
 
-  let maxOverhang = 0;
+  let maxOverhang = glowOverhang;
   for (let i = 0; i < badges.length; i++) {
     const t = logicalTransforms[i];
     const shadowPad = badges[i].shadow ? Math.ceil(t.diameter * 0.14) : 2;

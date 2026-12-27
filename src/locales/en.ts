@@ -89,6 +89,13 @@ export const en = {
     "Tip: drag to move, scroll wheel to zoom toward cursor, double-click to center",
 
   // Border
+  border_style_label: "Border Style",
+  border_style_solid: "Solid",
+  border_style_soft: "Soft Glow",
+  border_style_fade: "Fade Edge",
+  border_feather: "Fade Width",
+  border_fade_hint: "Softly fades the outer edge of the shape into transparency.",
+  border_glow_intensity: "Center Intensity",
   border: "Border",
   opacity: "Opacity",
   rotate_border: "Rotate Border",

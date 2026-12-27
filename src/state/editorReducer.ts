@@ -11,6 +11,7 @@ export type { FilterPresetId, ImageAdjustments } from "@/utils/presets";
 
 export type BackgroundMode = "transparent" | "solid";
 export type ExportFormat = "png" | "webp" | "jpeg";
+export type BorderStyle = "solid" | "soft" | "fade";
 export type BadgeKind = "image" | "emoji";
 export type BadgeFrameStyle = "none" | "circle" | "borderMatch";
 
@@ -48,7 +49,9 @@ export interface EditorState {
   colors: ColorStop[];
   exportSize: number;
   exportFormat: ExportFormat;
+  borderStyle: BorderStyle;
   borderWidth: number;
+  borderGlowIntensity: number;
   borderOpacity: number;
   gradientAngle: number;
   filterPreset: FilterPresetId;
@@ -139,7 +142,9 @@ export function createInitialEditorState(initialSize = 400): EditorState {
     colors: createDefaultColors(),
     exportSize: initialSize,
     exportFormat: "png",
+    borderStyle: "solid",
     borderWidth: 40,
+    borderGlowIntensity: 50,
     borderOpacity: 1,
     gradientAngle: 45,
     filterPreset: "none",

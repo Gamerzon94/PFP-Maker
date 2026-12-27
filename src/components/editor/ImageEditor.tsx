@@ -431,7 +431,9 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         />
 
         <BorderPanel
+          borderStyle={state.borderStyle}
           borderWidth={state.borderWidth}
+          borderGlowIntensity={state.borderGlowIntensity}
           borderOpacity={state.borderOpacity}
           gradientAngle={state.gradientAngle}
           colors={state.colors}
@@ -462,6 +464,7 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         canvasRef={canvasRef}
         hasImage={Boolean(imgElement)}
         shape={state.shape}
+        borderStyle={state.borderStyle}
         borderWidth={state.borderWidth}
         badges={state.badges}
         selectedBadgeId={state.selectedBadgeId}

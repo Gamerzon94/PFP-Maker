@@ -43,6 +43,7 @@ function deriveCoalesceKey(action: EditorAction): string | null {
         action.field === "zoom" ||
         action.field === "rotation" ||
         action.field === "borderWidth" ||
+        action.field === "borderGlowIntensity" ||
         action.field === "borderOpacity" ||
         action.field === "gradientAngle" ||
         action.field === "fontSize" ||

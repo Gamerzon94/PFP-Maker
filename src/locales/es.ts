@@ -91,6 +91,13 @@ export const es = {
     "Tip: arrastra para mover, usa la ruedita para hacer zoom al cursor, doble clic para centrar",
 
   // Borde
+  border_style_label: "Estilo del Borde",
+  border_style_solid: "Sólido",
+  border_style_soft: "Difuminado",
+  border_style_fade: "Desvanecido",
+  border_feather: "Difuminado",
+  border_fade_hint: "Desvanece suavemente el contorno de la figura hacia transparente.",
+  border_glow_intensity: "Intensidad del Centro",
   border: "Borde",
   opacity: "Opacidad",
   rotate_border: "Rotar Borde",

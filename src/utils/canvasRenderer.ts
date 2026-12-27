@@ -10,6 +10,7 @@ import {
   createShapeInnerLinesPath,
   createShapePath,
   drawShapeTexts,
+  getSoftBorderGlowMetrics,
 } from "@/utils/shapes";
 
 export {
@@ -246,52 +247,37 @@ function renderBorderBadges(
   }
 }
 
-export function renderAvatar(
-  canvas: HTMLCanvasElement,
+let cachedFeatherCanvases:
+  | [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement]
+  | null = null;
+
+function getFeatherCanvases(
+  size: number
+): [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] | null {
+  if (typeof document === "undefined") return null;
+
+  if (!cachedFeatherCanvases) {
+    cachedFeatherCanvases = [
+      document.createElement("canvas"),
+      document.createElement("canvas"),
+      document.createElement("canvas"),
+    ];
+  }
+
+  for (const c of cachedFeatherCanvases) {
+    if (c.width !== size) c.width = size;
+    if (c.height !== size) c.height = size;
+  }
+
+  return cachedFeatherCanvases;
+}
+
+function drawClippedPhotoLayer(
+  ctx: CanvasRenderingContext2D,
   imgElement: HTMLImageElement,
   state: EditorState,
-  options?: {
-    forceOpaqueBackground?: boolean;
-    badgeImages?: ReadonlyMap<string, HTMLImageElement>;
-  }
+  s: number
 ): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const s = state.exportSize;
-  if (canvas.width !== s) canvas.width = s;
-  if (canvas.height !== s) canvas.height = s;
-  ctx.clearRect(0, 0, s, s);
-
-  // Optional full-canvas opaque backdrop for JPEG exports (never scaled down)
-  if (options?.forceOpaqueBackground) {
-    ctx.save();
-    ctx.fillStyle = state.backgroundColor;
-    ctx.fillRect(0, 0, s, s);
-    ctx.restore();
-  }
-
-  // Auto-fit scene transform when protruding border badges need breathing room
-  const activeBadges = state.badges.filter((b) =>
-    b.kind === "emoji"
-      ? Boolean(b.emoji)
-      : Boolean(b.imageId && options?.badgeImages?.has(b.imageId))
-  );
-  const sceneLayout = computeAvatarSceneLayout(
-    activeBadges,
-    state.shape,
-    s,
-    state.borderWidth
-  );
-  const needsSceneFit = sceneLayout.scale < 0.9999;
-
-  if (needsSceneFit) {
-    ctx.save();
-    ctx.translate(sceneLayout.offset, sceneLayout.offset);
-    ctx.scale(sceneLayout.scale, sceneLayout.scale);
-  }
-
-  // 1. Clipped background + image layer
   ctx.save();
   createShapePath(ctx, state.shape, s);
   ctx.clip();
@@ -326,14 +312,133 @@ export function renderAvatar(
   }
   ctx.drawImage(imgElement, -finalW / 2, -finalH / 2, finalW, finalH);
   ctx.restore();
+}
+
+function renderFeatheredPhotoLayer(
+  ctx: CanvasRenderingContext2D,
+  imgElement: HTMLImageElement,
+  state: EditorState,
+  s: number
+): boolean {
+  const canvases = getFeatherCanvases(s);
+  if (!canvases) return false;
+
+  const [photoCanvas, coreMaskCanvas, blurMaskCanvas] = canvases;
+  const photoCtx = photoCanvas.getContext("2d");
+  const coreCtx = coreMaskCanvas.getContext("2d");
+  const blurCtx = blurMaskCanvas.getContext("2d");
+  if (!photoCtx || !coreCtx || !blurCtx) return false;
+
+  const feather = Math.min(state.borderWidth, s * 0.35);
+
+  // 1. Render clipped photo layer into offscreen buffer
+  photoCtx.save();
+  photoCtx.globalCompositeOperation = "source-over";
+  photoCtx.filter = "none";
+  photoCtx.clearRect(0, 0, s, s);
+  drawClippedPhotoLayer(photoCtx, imgElement, state, s);
+  photoCtx.restore();
+
+  // 2. Build uniformly inset core mask for ANY of the 18 shapes via destination-out stroke
+  coreCtx.save();
+  coreCtx.globalCompositeOperation = "source-over";
+  coreCtx.filter = "none";
+  coreCtx.clearRect(0, 0, s, s);
+  createShapePath(coreCtx, state.shape, s);
+  coreCtx.fillStyle = "#ffffff";
+  coreCtx.fill();
+
+  coreCtx.globalCompositeOperation = "destination-out";
+  coreCtx.lineWidth = feather * 1.16;
+  coreCtx.lineJoin = "round";
+  coreCtx.strokeStyle = "#ffffff";
+  createShapePath(coreCtx, state.shape, s);
+  coreCtx.stroke();
+  coreCtx.restore();
+
+  // 3. Softly blur the inset core mask so alpha reaches ~0 right at the outer shape perimeter
+  blurCtx.save();
+  blurCtx.globalCompositeOperation = "source-over";
+  blurCtx.clearRect(0, 0, s, s);
+  blurCtx.filter = `blur(${Math.max(1, feather * 0.28).toFixed(2)}px)`;
+  blurCtx.drawImage(coreMaskCanvas, 0, 0);
+  blurCtx.restore();
+
+  // 4. Mask the photo buffer and composite onto the main canvas
+  photoCtx.save();
+  photoCtx.filter = "none";
+  photoCtx.globalCompositeOperation = "destination-in";
+  photoCtx.drawImage(blurMaskCanvas, 0, 0);
+  photoCtx.restore();
+
+  ctx.drawImage(photoCanvas, 0, 0);
+  return true;
+}
+
+export function renderAvatar(
+  canvas: HTMLCanvasElement,
+  imgElement: HTMLImageElement,
+  state: EditorState,
+  options?: {
+    forceOpaqueBackground?: boolean;
+    badgeImages?: ReadonlyMap<string, HTMLImageElement>;
+  }
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const s = state.exportSize;
+  if (canvas.width !== s) canvas.width = s;
+  if (canvas.height !== s) canvas.height = s;
+  ctx.clearRect(0, 0, s, s);
+
+  // Optional full-canvas opaque backdrop for JPEG exports (never scaled down)
+  if (options?.forceOpaqueBackground) {
+    ctx.save();
+    ctx.fillStyle = state.backgroundColor;
+    ctx.fillRect(0, 0, s, s);
+    ctx.restore();
+  }
+
+  // Auto-fit scene transform when protruding border badges or outer soft-glow halos need breathing room
+  const activeBadges = state.badges.filter((b) =>
+    b.kind === "emoji"
+      ? Boolean(b.emoji)
+      : Boolean(b.imageId && options?.badgeImages?.has(b.imageId))
+  );
+  const isSoftGlow = state.borderStyle === "soft" && state.borderWidth > 0;
+  const sceneLayout = computeAvatarSceneLayout(
+    activeBadges,
+    state.shape,
+    s,
+    state.borderWidth,
+    isSoftGlow
+  );
+  const needsSceneFit = sceneLayout.scale < 0.9999;
+
+  if (needsSceneFit) {
+    ctx.save();
+    ctx.translate(sceneLayout.offset, sceneLayout.offset);
+    ctx.scale(sceneLayout.scale, sceneLayout.scale);
+  }
+
+  // 1. Clipped background + image layer (with optional feathered transparent edge)
+  const useFadeBorder =
+    state.borderStyle === "fade" && state.borderWidth > 0;
+  if (!useFadeBorder || !renderFeatheredPhotoLayer(ctx, imgElement, state, s)) {
+    drawClippedPhotoLayer(ctx, imgElement, state, s);
+  }
 
   // 2. Border layer (+ decorative interior facet lines if applicable)
-  if (state.borderWidth > 0 && state.colors.length > 0) {
+  if (
+    state.borderStyle !== "fade" &&
+    state.borderWidth > 0 &&
+    state.colors.length > 0
+  ) {
+    // 2a. Interior decorative lines stay clipped inside the shape
     ctx.save();
     createShapePath(ctx, state.shape, s);
     ctx.clip();
-
-    // 2a. Interior decorative lines (drawn first so outer border joins cleanly on top)
     if (createShapeInnerLinesPath(ctx, state.shape, s)) {
       ctx.strokeStyle = createBorderStrokeStyle(
         ctx,
@@ -348,19 +453,73 @@ export function renderAvatar(
       ctx.stroke();
     }
 
-    // 2b. Outer border frame
-    ctx.strokeStyle = createBorderStrokeStyle(
-      ctx,
-      s,
-      state.colors,
-      state.borderOpacity,
-      state.gradientAngle
-    );
-    ctx.lineWidth = state.borderWidth * 2;
-    ctx.lineJoin = "round";
-    createShapePath(ctx, state.shape, s);
-    ctx.stroke();
-    ctx.restore();
+    // 2b. Outer border frame:
+    // - "solid": clipped to shape so stroke sits cleanly inward
+    // - "soft": unclipped bidirectional glow radiating both inward and outward
+    if (state.borderStyle === "solid") {
+      ctx.strokeStyle = createBorderStrokeStyle(
+        ctx,
+        s,
+        state.colors,
+        state.borderOpacity,
+        state.gradientAngle
+      );
+      ctx.lineWidth = state.borderWidth * 2;
+      ctx.lineJoin = "round";
+      createShapePath(ctx, state.shape, s);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.restore();
+      const { strokeWidth, blurPx } = getSoftBorderGlowMetrics(
+        s,
+        state.borderWidth
+      );
+      const strokeStyle = createBorderStrokeStyle(
+        ctx,
+        s,
+        state.colors,
+        state.borderOpacity,
+        state.gradientAngle
+      );
+      const scaledBlur = Math.max(1.5, blurPx * sceneLayout.scale);
+      const intensity = Math.min(1, Math.max(0, state.borderGlowIntensity / 100));
+
+      // Pass 1: Wide bidirectional soft halo (inward + outward)
+      ctx.save();
+      ctx.filter = `blur(${scaledBlur.toFixed(1)}px)`;
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = strokeWidth;
+      ctx.lineJoin = "round";
+      createShapePath(ctx, state.shape, s);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pass 2: Progressive center-core density (hides the photo seam at high values while staying soft on both edges)
+      if (intensity > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, intensity * 1.15);
+        ctx.filter = `blur(${Math.max(1, scaledBlur * 0.35).toFixed(1)}px)`;
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = strokeWidth * (0.45 + 0.25 * intensity);
+        ctx.lineJoin = "round";
+        createShapePath(ctx, state.shape, s);
+        ctx.stroke();
+        ctx.restore();
+
+        if (intensity > 0.35) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, (intensity - 0.35) / 0.65);
+          ctx.filter = `blur(${Math.max(0.8, scaledBlur * 0.14).toFixed(1)}px)`;
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = strokeWidth * (0.28 + 0.22 * intensity);
+          ctx.lineJoin = "round";
+          createShapePath(ctx, state.shape, s);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
   }
 
   // 3. Text layer

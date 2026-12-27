@@ -125,4 +125,27 @@ describe("ImageEditor", () => {
       screen.getByRole("button", { name: /Select badge 2: 🚀/i })
     ).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("switches between Solid, Soft Glow, and Fade Edge border styles", () => {
+    render(<ImageEditor />);
+
+    const solidBtn = screen.getByRole("button", { name: /^Solid$/i });
+    const softBtn = screen.getByRole("button", { name: /Soft Glow/i });
+    const fadeBtn = screen.getByRole("button", { name: /Fade Edge/i });
+
+    expect(solidBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Border Colors/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Center Intensity/i)).not.toBeInTheDocument();
+
+    fireEvent.click(softBtn);
+    expect(softBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Border Colors/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Center Intensity/i)).toBeInTheDocument();
+
+    fireEvent.click(fadeBtn);
+    expect(fadeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/Border Colors/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Center Intensity/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Fade Width/i)).toBeInTheDocument();
+  });
 });

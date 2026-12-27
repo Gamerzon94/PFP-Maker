@@ -393,4 +393,53 @@ describe("canvasRenderer utilities", () => {
     expect((mockCtx.scale.mock.calls[0] as [number, number])[0]).toBeLessThan(1);
     expect(mockCtx.fill).toHaveBeenCalledTimes(1);
   });
+
+  it("applies blur filter on soft glow borders and skips solid border stroke on fade edge mode", () => {
+    const mockCtx = createRenderMockContext();
+    const appliedFilters: string[] = [];
+    mockCtx.stroke.mockImplementation(() => {
+      appliedFilters.push(mockCtx.filter);
+    });
+
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const mainImg = { naturalWidth: 500, naturalHeight: 500 } as HTMLImageElement;
+
+    // Soft glow border at 0% intensity uses single wide halo pass
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      borderStyle: "soft",
+      borderWidth: 40,
+      borderGlowIntensity: 0,
+    });
+    expect(mockCtx.stroke).toHaveBeenCalledTimes(1);
+    expect(appliedFilters[0]).toMatch(/^blur\(\d+(\.\d+)?px\)$/);
+    expect((mockCtx.scale.mock.calls[0] as [number, number])[0]).toBeLessThan(1);
+
+    // Higher center intensity reinforces the core with tighter concentric glow passes
+    mockCtx.stroke.mockClear();
+    appliedFilters.length = 0;
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      borderStyle: "soft",
+      borderWidth: 40,
+      borderGlowIntensity: 100,
+    });
+    expect(mockCtx.stroke).toHaveBeenCalledTimes(3);
+    expect(appliedFilters.every((f) => /^blur\(\d+(\.\d+)?px\)$/.test(f))).toBe(
+      true
+    );
+
+    // Fade edge mode skips colored outer border stroke entirely
+    mockCtx.stroke.mockClear();
+    renderAvatar(canvas, mainImg, {
+      ...createInitialEditorState(400),
+      borderStyle: "fade",
+      borderWidth: 30,
+    });
+    expect(mockCtx.stroke).not.toHaveBeenCalled();
+  });
 });

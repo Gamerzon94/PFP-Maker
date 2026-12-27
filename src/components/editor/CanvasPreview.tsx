@@ -8,7 +8,12 @@ import React, {
   type PointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { BorderBadge, ExportFormat, Shape } from "@/state/editorReducer";
+import type {
+  BorderBadge,
+  BorderStyle,
+  ExportFormat,
+  Shape,
+} from "@/state/editorReducer";
 import {
   computeAvatarSceneLayout,
   getShapePerimeterPoints,
@@ -19,6 +24,7 @@ interface CanvasPreviewProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   hasImage: boolean;
   shape?: Shape;
+  borderStyle?: BorderStyle;
   borderWidth?: number;
   badges?: BorderBadge[];
   selectedBadgeId?: string | null;
@@ -54,6 +60,7 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   canvasRef,
   hasImage,
   shape = "circle",
+  borderStyle = "solid",
   borderWidth = 40,
   badges = [],
   selectedBadgeId = null,
@@ -96,8 +103,15 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   const previewCanvasesRef = useRef<Array<HTMLCanvasElement | null>>([]);
 
   const sceneLayout = useMemo(
-    () => computeAvatarSceneLayout(badges, shape, exportSize, borderWidth),
-    [badges, shape, exportSize, borderWidth]
+    () =>
+      computeAvatarSceneLayout(
+        badges,
+        shape,
+        exportSize,
+        borderWidth,
+        borderStyle === "soft" && borderWidth > 0
+      ),
+    [badges, shape, exportSize, borderWidth, borderStyle]
   );
   const sceneScaleRef = useRef(sceneLayout.scale);
 
