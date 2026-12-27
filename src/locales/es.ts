@@ -203,7 +203,7 @@ export const es = {
 
   // SEO
   seo_description:
-    "Crea fotos de perfil profesionales gratis. Añade bordes geométricos, filtros y texto curvo a tus avatares en segundos.",
+    "Crea fotos de perfil profesionales gratis. Añade bordes geométricos, difuminados o desvanecidos, badges y emojis en el borde, filtros y texto curvo en segundos.",
   seo_feature1_title: "Privacidad Total",
   seo_feature1_desc:
     "Tus fotos se procesan localmente en tu navegador. Nunca se suben a ningún servidor.",

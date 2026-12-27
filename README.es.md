@@ -7,7 +7,7 @@
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.3-06B6D4?logo=tailwind-css)
 
-**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros y enmarcarlas en 18 formas geométricas con texto curvo o alineado a los bordes.
+**PFP Maker** es una aplicación web moderna y totalmente *client-side* diseñada para crear fotos de perfil profesionales. Permite subir imágenes (clic, *drag & drop* o pegando con `Ctrl+V`), controlar zoom y encuadre directamente con el mouse o gestos táctiles, aplicar filtros, enmarcarlas en 18 formas geométricas con bordes sólidos, difuminados o desvanecidos, decorar el contorno con badges de imagen o emojis, y añadir texto curvo o alineado a los bordes.
 
 ## ✨ Características Principales
 
@@ -21,7 +21,12 @@
   * Rotación libre (`-180°` a `180°`), volteo horizontal y vertical.
   * Presets de filtros (*Blanco y Negro*, *Sepia*, *Vívido*, *Vintage*, *Frío*, *Cálido*, *Alto Contraste*, *Invertir*, *Desenfoque*) + ajustes finos de Brillo, Contraste, Saturación y Desenfoque.
   * Fondo interior configurable (**Transparente** o **Color sólido**).
+  * **3 Estilos de Borde:** **Sólido** clásico, **Difuminado** bidireccional con **Intensidad del Centro** ajustable (irradia hacia adentro y hacia afuera), y **Desvanecido** (difumina el contorno de cualquiera de las 18 figuras hacia transparente).
   * Presets de gradientes de borde en 1 clic + paleta multicolor personalizada.
+* **🏅 Decoraciones / Badges Opcionales en el Borde (Imágenes y Emojis):**
+  * Sección desplegable colapsada por defecto (cero distracciones si no se usa) con soporte para hasta **10 badges simultáneos** combinando imágenes (PNG transparente, WebP, JPG, GIF, AVIF) y emojis Unicode nativos (galería rápida + campo libre).
+  * **Arrastre imantado al contorno** directamente en el lienzo (mouse y táctil) sobre cualquiera de las 18 figuras, presets de posición (`↖ ↑ ↗ → ↘ ↓ ↙ ←`) y profundidad **Adentro / Al medio / Afuera** con auto-ajuste del lienzo para que ningún badge o halo se corte.
+  * Control individual de tamaño, rotación, inclinación según el borde, opacidad, sombra proyectada, orden de capas, duplicación y 3 estilos (**Libre**, **Circular** con color de fondo y marco, y **Como el borde**).
 * **✍️ Texto Inteligente y Tipografías Autoalojadas:**
   * Texto curvo proporcional al ancho de cada carácter (con soporte Unicode/emojis) en círculos, arcos, sellos y vértices inferiores en V, y alineación geométrica exacta a las aristas en polígonos.
   * **Fuentes autoalojadas bajo demanda (`@fontsource`):** cero peticiones externas a servidores de Google.
@@ -81,9 +86,10 @@ src/
 │       ├── ShapePicker.tsx        # Selector visual SVG de 18 formas
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
-│       ├── BorderPanel.tsx
+│       ├── BorderPanel.tsx        # Estilos de borde (Sólido/Difuminado/Desvanecido) y colores
+│       ├── BorderBadgesSection.tsx# Sección opcional de badges de imagen y emojis en el borde
 │       ├── TextPanel.tsx
-│       └── CanvasPreview.tsx      # Zoom con ruedita, pan, pinch, barra rápida y previews
+│       └── CanvasPreview.tsx      # Zoom con ruedita, pan, pinch, arrastre de badges y previews
 ├── locales/
 │   ├── en.ts                      # Traducciones base (fuente de tipos)
 │   └── es.ts                      # Traducciones ES verificadas en compilación

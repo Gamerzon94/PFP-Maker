@@ -201,7 +201,7 @@ export const en = {
 
   // SEO
   seo_description:
-    "Create professional profile pictures for free. Add geometric borders, filters, and curved text to your avatars in seconds.",
+    "Create professional profile pictures for free. Add geometric, glowing, or faded borders, border badges & emojis, filters, and curved text in seconds.",
   seo_feature1_title: "Total Privacy",
   seo_feature1_desc:
     "Your photos are processed locally in your browser. They are never uploaded to any server.",

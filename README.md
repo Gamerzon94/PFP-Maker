@@ -7,7 +7,7 @@
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=Vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4.3-06B6D4?logo=tailwind-css)
 
-**PFP Maker** is a modern, 100% client-side web application built for creating professional profile pictures. Upload images (click, drag & drop, or paste with `Ctrl+V`), control zoom and framing directly with mouse or touch gestures, apply filters, and frame them in 18 geometric shapes with curved or edge-aligned text.
+**PFP Maker** is a modern, 100% client-side web application built for creating professional profile pictures. Upload images (click, drag & drop, or paste with `Ctrl+V`), control zoom and framing directly with mouse or touch gestures, apply filters, frame them in 18 geometric shapes with solid, glowing, or feathered borders, decorate perimeters with custom image or emoji badges, and add curved or edge-aligned text.
 
 ## ✨ Key Features
 
@@ -21,7 +21,12 @@
   * Free rotation (`-180°` to `180°`), horizontal flip, and vertical flip.
   * Filter presets (*Black & White*, *Sepia*, *Vivid*, *Vintage*, *Cool*, *Warm*, *High Contrast*, *Invert*, *Soft Blur*) + fine-tune sliders for Brightness, Contrast, Saturation, and Blur.
   * Configurable inner background (**Transparent** or **Solid Color**).
+  * **3 Border Styles:** crisp **Solid**, bidirectional **Soft Glow** (with adjustable **Center Intensity** radiating inward and outward), and transparent **Fade Edge** (feathered alpha contour on all 18 shapes).
   * One-click border gradient presets + customizable multi-stop color palette.
+* **🏅 Optional Border Decorations / Badges (Images & Emojis):**
+  * Collapsible section (zero clutter when unused) supporting up to **10 simultaneous badges** combining transparent PNG/WebP/raster images and native Unicode emojis (quick-pick palette + custom emoji input).
+  * **Magnetic perimeter dragging** directly on the canvas (mouse & touch) across all 18 shapes, plus quick position presets (`↖ ↑ ↗ → ↘ ↓ ↙ ←`) and **Inside / Centered / Outside** depth controls with automatic canvas auto-fit so overhanging badges and glows are never clipped.
+  * Individual size, rotation, border-angle tilt, opacity, drop shadow, layer ordering, duplication, and 3 badge styles (**Free**, **Circular** with custom fill/frame color, and **Match Border**).
 * **✍️ Smart Text & Self-Hosted Fonts:**
   * Character-width proportional curved text (with Unicode/emoji grapheme support) on circles, arches, badges, and rounded V-tips, plus exact geometric edge alignment on polygons.
   * **On-demand self-hosted fonts (`@fontsource`):** zero external requests to Google servers.
@@ -81,9 +86,10 @@ src/
 │       ├── ShapePicker.tsx        # Visual SVG picker for 18 shapes
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
-│       ├── BorderPanel.tsx
+│       ├── BorderPanel.tsx        # Solid/Soft Glow/Fade border styles & colors
+│       ├── BorderBadgesSection.tsx# Optional collapsible image & emoji border badges
 │       ├── TextPanel.tsx
-│       └── CanvasPreview.tsx      # Wheel zoom, pan, pinch, quick toolbar & previews
+│       └── CanvasPreview.tsx      # Wheel zoom, pan, pinch, badge drag, toolbar & previews
 ├── locales/
 │   ├── en.ts                      # Base translations (source of truth for keys)
 │   └── es.ts                      # Spanish translations type-checked at compile time
