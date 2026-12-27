@@ -67,6 +67,7 @@ function deriveCoalesceKey(action: EditorAction): string | null {
         "opacity",
         "frameWidth",
         "frameColor",
+        "frameBgColor",
       ]);
       if (keys.length > 0 && keys.every((k) => continuousFields.has(k))) {
         return `badge-${action.id}-${keys.join(",")}`;

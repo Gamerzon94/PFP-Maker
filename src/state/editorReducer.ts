@@ -4,13 +4,14 @@ import {
   type FilterPresetId,
   type ImageAdjustments,
 } from "@/utils/presets";
-import { wrapProgress, type Shape } from "@/utils/shapes";
+import { splitGraphemes, wrapProgress, type Shape } from "@/utils/shapes";
 
 export type { Shape } from "@/utils/shapes";
 export type { FilterPresetId, ImageAdjustments } from "@/utils/presets";
 
 export type BackgroundMode = "transparent" | "solid";
 export type ExportFormat = "png" | "webp" | "jpeg";
+export type BadgeKind = "image" | "emoji";
 export type BadgeFrameStyle = "none" | "circle" | "borderMatch";
 
 export interface ColorStop {
@@ -25,7 +26,9 @@ export interface Position {
 
 export interface BorderBadge {
   id: string;
-  imageId: string;
+  kind: BadgeKind;
+  imageId?: string;
+  emoji?: string;
   name: string;
   progress: number;
   radialOffset: number;
@@ -36,6 +39,7 @@ export interface BorderBadge {
   shadow: boolean;
   frameStyle: BadgeFrameStyle;
   frameColor: string;
+  frameBgColor: string;
   frameWidth: number;
 }
 
@@ -196,10 +200,11 @@ export type EditorAction =
   | { type: "TOGGLE_BOLD" }
   | { type: "TOGGLE_ITALIC" }
   | { type: "ADD_BADGE"; imageId: string; name: string; progress?: number }
+  | { type: "ADD_EMOJI_BADGE"; emoji: string; progress?: number }
   | {
       type: "UPDATE_BADGE";
       id: string;
-      changes: Partial<Omit<BorderBadge, "id" | "imageId">>;
+      changes: Partial<Omit<BorderBadge, "id" | "kind" | "imageId">>;
     }
   | { type: "REMOVE_BADGE"; id: string }
   | { type: "DUPLICATE_BADGE"; id: string }
@@ -360,6 +365,7 @@ export function editorReducer(
       if (state.badges.length >= MAX_BADGES) return state;
       const newBadge: BorderBadge = {
         id: createBadgeId(),
+        kind: "image",
         imageId: action.imageId,
         name: action.name,
         progress:
@@ -374,6 +380,38 @@ export function editorReducer(
         shadow: true,
         frameStyle: "none",
         frameColor: "#ffffff",
+        frameBgColor: "#0f172a",
+        frameWidth: 3,
+      };
+      return {
+        ...state,
+        badges: [...state.badges, newBadge],
+        selectedBadgeId: newBadge.id,
+      };
+    }
+
+    case "ADD_EMOJI_BADGE": {
+      if (state.badges.length >= MAX_BADGES) return state;
+      const grapheme = splitGraphemes(action.emoji.trim())[0];
+      if (!grapheme) return state;
+      const newBadge: BorderBadge = {
+        id: createBadgeId(),
+        kind: "emoji",
+        emoji: grapheme,
+        name: grapheme,
+        progress:
+          action.progress !== undefined
+            ? wrapProgress(action.progress)
+            : pickNextBadgeProgress(state.badges),
+        radialOffset: 0,
+        size: 22,
+        rotation: 0,
+        followBorderAngle: false,
+        opacity: 1,
+        shadow: true,
+        frameStyle: "none",
+        frameColor: "#ffffff",
+        frameBgColor: "#0f172a",
         frameWidth: 3,
       };
       return {
@@ -389,6 +427,15 @@ export function editorReducer(
         if (badge.id !== action.id) return badge;
         changed = true;
         const next: BorderBadge = { ...badge, ...action.changes };
+        if (action.changes.emoji !== undefined) {
+          const grapheme = splitGraphemes(action.changes.emoji.trim())[0];
+          if (grapheme) {
+            next.emoji = grapheme;
+            next.name = grapheme;
+          } else {
+            next.emoji = badge.emoji;
+          }
+        }
         if (action.changes.progress !== undefined) {
           next.progress = wrapProgress(action.changes.progress);
         }

@@ -1,4 +1,9 @@
-import React, { useState, type ChangeEvent, type DragEvent } from "react";
+import React, {
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   MAX_BADGE_OFFSET,
@@ -7,6 +12,7 @@ import {
   MIN_BADGE_OFFSET,
   MIN_BADGE_SIZE,
   type BadgeFrameStyle,
+  type BadgeKind,
   type BorderBadge,
   type EditorAction,
 } from "@/state/editorReducer";
@@ -19,6 +25,33 @@ interface BorderBadgesSectionProps {
   onBadgeFilesSelected: (files: File[]) => void;
   dispatch: (action: EditorAction) => void;
 }
+
+const QUICK_EMOJIS = [
+  "⭐",
+  "🔥",
+  "👑",
+  "💎",
+  "❤️",
+  "⚡",
+  "✨",
+  "🎮",
+  "🎵",
+  "🚀",
+  "🏆",
+  "🎯",
+  "🌸",
+  "🦋",
+  "🌙",
+  "☀️",
+  "🍀",
+  "🌈",
+  "💀",
+  "👻",
+  "🐱",
+  "🐾",
+  "✅",
+  "💫",
+] as const;
 
 const QUICK_POSITIONS = [
   { progress: 0.875, icon: "↖", labelKey: "badges_pos_top_left" },
@@ -63,6 +96,8 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
+  const [addTab, setAddTab] = useState<BadgeKind>("image");
+  const [customEmoji, setCustomEmoji] = useState("");
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   const selectedBadge =
@@ -71,6 +106,13 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
     ? badges.findIndex((b) => b.id === selectedBadge.id)
     : -1;
   const isAtLimit = badges.length >= MAX_BADGES;
+
+  const handleAddCustomEmoji = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isAtLimit || !customEmoji.trim()) return;
+    dispatch({ type: "ADD_EMOJI_BADGE", emoji: customEmoji });
+    setCustomEmoji("");
+  };
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -103,7 +145,7 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
   };
 
   const updateSelected = (
-    changes: Partial<Omit<BorderBadge, "id" | "imageId">>
+    changes: Partial<Omit<BorderBadge, "id" | "kind" | "imageId">>
   ) => {
     if (!selectedBadge) return;
     dispatch({
@@ -148,44 +190,123 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
 
       {isOpen && (
         <div className="mt-2.5 space-y-3 bg-gray-900/60 p-3 rounded-xl border border-gray-700/60">
-          {/* Upload / Drop Zone for Badges */}
-          <div
-            className="relative group"
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            <input
-              id="pfp-badge-file-input"
-              type="file"
-              multiple
-              disabled={isAtLimit}
-              accept={ALLOWED_IMAGE_ACCEPT}
-              aria-label={t("badges_add_btn")}
-              onChange={handleFileInputChange}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
-            />
-            <div
-              className={`flex flex-col items-center justify-center px-3 py-2.5 min-h-[54px] border-2 border-dashed rounded-lg text-center transition-colors ${
-                isAtLimit
-                  ? "border-gray-700 bg-gray-900/40 text-gray-500"
-                  : isDraggingFile
-                    ? "border-indigo-400 bg-indigo-500/15 text-indigo-200"
-                    : "border-gray-600 bg-gray-900/70 text-gray-300 group-hover:border-indigo-400 group-hover:text-indigo-200"
+          {/* Mode Switcher: Image vs Emoji */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              aria-pressed={addTab === "image"}
+              onClick={() => setAddTab("image")}
+              className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                addTab === "image"
+                  ? "bg-indigo-600 border-indigo-400 text-white"
+                  : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
               }`}
             >
-              <span className="text-xs font-semibold">
-                {isAtLimit
-                  ? t("badges_limit_reached", { max: MAX_BADGES })
-                  : `+ ${t("badges_add_btn")}`}
-              </span>
-              {!isAtLimit && (
-                <span className="text-[10px] text-gray-400 mt-0.5">
-                  {t("badges_add_hint")}
-                </span>
-              )}
-            </div>
+              <span aria-hidden="true">🖼️</span>
+              <span>{t("badges_tab_image")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={addTab === "emoji"}
+              onClick={() => setAddTab("emoji")}
+              className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                addTab === "emoji"
+                  ? "bg-indigo-600 border-indigo-400 text-white"
+                  : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
+              }`}
+            >
+              <span aria-hidden="true">😀</span>
+              <span>{t("badges_tab_emoji")}</span>
+            </button>
           </div>
+
+          {addTab === "image" ? (
+            /* Upload / Drop Zone for Image Badges */
+            <div
+              className="relative group"
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              <input
+                id="pfp-badge-file-input"
+                type="file"
+                multiple
+                disabled={isAtLimit}
+                accept={ALLOWED_IMAGE_ACCEPT}
+                aria-label={t("badges_add_btn")}
+                onChange={handleFileInputChange}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
+              />
+              <div
+                className={`flex flex-col items-center justify-center px-3 py-2.5 min-h-[54px] border-2 border-dashed rounded-lg text-center transition-colors ${
+                  isAtLimit
+                    ? "border-gray-700 bg-gray-900/40 text-gray-500"
+                    : isDraggingFile
+                      ? "border-indigo-400 bg-indigo-500/15 text-indigo-200"
+                      : "border-gray-600 bg-gray-900/70 text-gray-300 group-hover:border-indigo-400 group-hover:text-indigo-200"
+                }`}
+              >
+                <span className="text-xs font-semibold">
+                  {isAtLimit
+                    ? t("badges_limit_reached", { max: MAX_BADGES })
+                    : `+ ${t("badges_add_btn")}`}
+                </span>
+                {!isAtLimit && (
+                  <span className="text-[10px] text-gray-400 mt-0.5">
+                    {t("badges_add_hint")}
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* Emoji Input + Quick-Pick Palette */
+            <div className="space-y-2.5">
+              <form onSubmit={handleAddCustomEmoji} className="flex gap-1.5">
+                <input
+                  type="text"
+                  disabled={isAtLimit}
+                  aria-label={t("badges_emoji_placeholder")}
+                  placeholder={t("badges_emoji_placeholder")}
+                  value={customEmoji}
+                  onChange={(e) => setCustomEmoji(e.target.value)}
+                  className="flex-1 min-w-0 bg-gray-950/80 px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs border border-gray-700 focus:border-indigo-400 outline-none disabled:opacity-40"
+                />
+                <button
+                  type="submit"
+                  disabled={isAtLimit || !customEmoji.trim()}
+                  className="min-h-[36px] px-3 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                >
+                  {t("badges_emoji_add")}
+                </button>
+              </form>
+
+              <div className="space-y-1">
+                <span className="text-[10px] text-gray-400 block">
+                  {isAtLimit
+                    ? t("badges_limit_reached", { max: MAX_BADGES })
+                    : t("badges_emoji_quick_pick")}
+                </span>
+                <div className="grid grid-cols-6 sm:grid-cols-8 gap-1">
+                  {QUICK_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      disabled={isAtLimit}
+                      aria-label={`${t("badges_emoji_add")} ${emoji}`}
+                      title={emoji}
+                      onClick={() =>
+                        dispatch({ type: "ADD_EMOJI_BADGE", emoji })
+                      }
+                      className="min-h-[36px] rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700/80 text-base flex items-center justify-center transition-transform active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Active Badges Thumbnails Strip */}
           {badges.length > 0 && (
@@ -193,7 +314,9 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
               <div className="flex flex-wrap gap-2">
                 {badges.map((badge, index) => {
                   const isSelected = selectedBadge?.id === badge.id;
-                  const thumbUrl = badgeThumbnails[badge.imageId];
+                  const thumbUrl = badge.imageId
+                    ? badgeThumbnails[badge.imageId]
+                    : undefined;
                   return (
                     <button
                       key={badge.id}
@@ -210,7 +333,11 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
                           : "border-gray-700 hover:border-gray-500"
                       }`}
                     >
-                      {thumbUrl ? (
+                      {badge.kind === "emoji" ? (
+                        <span className="text-xl leading-none select-none pointer-events-none">
+                          {badge.emoji}
+                        </span>
+                      ) : thumbUrl ? (
                         <img
                           src={thumbUrl}
                           alt=""
@@ -494,6 +621,11 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
                     <div className="grid grid-cols-3 gap-1.5">
                       {FRAME_STYLES.map((styleOpt) => {
                         const active = selectedBadge.frameStyle === styleOpt.id;
+                        const label =
+                          styleOpt.id === "none" &&
+                          selectedBadge.kind === "emoji"
+                            ? t("badges_style_none_emoji")
+                            : t(styleOpt.labelKey);
                         return (
                           <button
                             key={styleOpt.id}
@@ -508,14 +640,31 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
                                 : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
                             }`}
                           >
-                            {t(styleOpt.labelKey)}
+                            {label}
                           </button>
                         );
                       })}
                     </div>
 
                     {selectedBadge.frameStyle !== "none" && (
-                      <div className="flex items-center gap-3 pt-1">
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <div className="flex flex-col gap-1 shrink-0">
+                          <label
+                            htmlFor="pfp-badge-frame-bg"
+                            className="text-[10px] text-gray-400"
+                          >
+                            {t("badges_frame_bg")}
+                          </label>
+                          <input
+                            id="pfp-badge-frame-bg"
+                            type="color"
+                            value={selectedBadge.frameBgColor}
+                            onChange={(e) =>
+                              updateSelected({ frameBgColor: e.target.value })
+                            }
+                            className="w-9 h-8 rounded border border-gray-700 cursor-pointer"
+                          />
+                        </div>
                         {selectedBadge.frameStyle === "circle" && (
                           <div className="flex flex-col gap-1 shrink-0">
                             <label
@@ -535,7 +684,7 @@ export const BorderBadgesSection: React.FC<BorderBadgesSectionProps> = ({
                             />
                           </div>
                         )}
-                        <div className="flex-1 space-y-1">
+                        <div className="flex-1 min-w-[120px] space-y-1">
                           <div className="flex justify-between text-[11px] text-gray-300">
                             <label htmlFor="pfp-badge-frame-width">
                               {t("badges_frame_width")}

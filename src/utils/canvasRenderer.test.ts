@@ -226,6 +226,7 @@ describe("canvasRenderer utilities", () => {
       badges: [
         {
           id: "b1",
+          kind: "image" as const,
           imageId: "img1",
           name: "sticker",
           progress: 0.375,
@@ -237,10 +238,12 @@ describe("canvasRenderer utilities", () => {
           shadow: true,
           frameStyle: "none" as const,
           frameColor: "#ffffff",
+          frameBgColor: "#0f172a",
           frameWidth: 3,
         },
         {
           id: "b2",
+          kind: "image" as const,
           imageId: "img2",
           name: "emblem",
           progress: 0.625,
@@ -252,6 +255,7 @@ describe("canvasRenderer utilities", () => {
           shadow: true,
           frameStyle: "borderMatch" as const,
           frameColor: "#ffffff",
+          frameBgColor: "#0f172a",
           frameWidth: 4,
         },
       ],
@@ -300,6 +304,7 @@ describe("canvasRenderer utilities", () => {
       badges: [
         {
           id: "b-top",
+          kind: "image" as const,
           imageId: "img-top",
           name: "crown",
           progress: 0, // 12 o'clock
@@ -311,6 +316,7 @@ describe("canvasRenderer utilities", () => {
           shadow: true,
           frameStyle: "none" as const,
           frameColor: "#ffffff",
+          frameBgColor: "#0f172a",
           frameWidth: 3,
         },
       ],
@@ -326,5 +332,65 @@ describe("canvasRenderer utilities", () => {
     expect(scaleCall).toBeDefined();
     expect(scaleCall[0]).toBeLessThan(1);
     expect(scaleCall[1]).toBeCloseTo(scaleCall[0]);
+  });
+
+  it("renders emoji border badges without badgeImages in both free and circular modes", () => {
+    const mockCtx = createRenderMockContext();
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const mainImg = { naturalWidth: 500, naturalHeight: 500 } as HTMLImageElement;
+
+    const state = {
+      ...createInitialEditorState(400),
+      borderWidth: 20,
+      badges: [
+        {
+          id: "e1",
+          kind: "emoji" as const,
+          emoji: "👑",
+          name: "👑",
+          progress: 0,
+          radialOffset: 100,
+          size: 22,
+          rotation: 0,
+          followBorderAngle: false,
+          opacity: 1,
+          shadow: true,
+          frameStyle: "none" as const,
+          frameColor: "#ffffff",
+          frameBgColor: "#0f172a",
+          frameWidth: 3,
+        },
+        {
+          id: "e2",
+          kind: "emoji" as const,
+          emoji: "🔥",
+          name: "🔥",
+          progress: 0.375,
+          radialOffset: 0,
+          size: 20,
+          rotation: 0,
+          followBorderAngle: false,
+          opacity: 1,
+          shadow: true,
+          frameStyle: "circle" as const,
+          frameColor: "#f59e0b",
+          frameBgColor: "#1e1b4b",
+          frameWidth: 4,
+        },
+      ],
+      selectedBadgeId: "e2",
+    };
+
+    renderAvatar(canvas, mainImg, state);
+
+    expect(mockCtx.fillText).toHaveBeenCalledWith("👑", 0, 0);
+    expect(mockCtx.fillText).toHaveBeenCalledWith("🔥", 0, 0);
+    // Auto-fit scale applied for top protruding emoji + backing circle filled for circular emoji
+    expect((mockCtx.scale.mock.calls[0] as [number, number])[0]).toBeLessThan(1);
+    expect(mockCtx.fill).toHaveBeenCalledTimes(1);
   });
 });

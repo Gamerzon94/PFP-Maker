@@ -112,21 +112,52 @@ function createBadgeRingStyle(
   return badge.frameColor;
 }
 
+function drawCenteredEmoji(
+  ctx: CanvasRenderingContext2D,
+  emoji: string,
+  fontSize: number
+): void {
+  ctx.font = `${fontSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  let yOffset = 0;
+  if (typeof ctx.measureText === "function") {
+    const metrics = ctx.measureText(emoji);
+    const ascent = metrics?.actualBoundingBoxAscent;
+    const descent = metrics?.actualBoundingBoxDescent;
+    if (
+      typeof ascent === "number" &&
+      typeof descent === "number" &&
+      ascent + descent > 0
+    ) {
+      yOffset = (ascent - descent) / 2;
+    }
+  }
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(emoji, 0, yOffset);
+}
+
 function renderBorderBadges(
   ctx: CanvasRenderingContext2D,
   state: EditorState,
+  activeBadges: readonly BorderBadge[],
   sceneScale: number,
   badgeImages?: ReadonlyMap<string, HTMLImageElement>
 ): void {
-  if (state.badges.length === 0 || !badgeImages || badgeImages.size === 0) {
+  if (activeBadges.length === 0) {
     return;
   }
 
   const s = state.exportSize;
 
-  for (const badge of state.badges) {
-    const badgeImg = badgeImages.get(badge.imageId);
-    if (!badgeImg) continue;
+  for (const badge of activeBadges) {
+    const isEmoji = badge.kind === "emoji";
+    const badgeImg =
+      !isEmoji && badge.imageId ? badgeImages?.get(badge.imageId) : undefined;
+    if (isEmoji && !badge.emoji) continue;
+    if (!isEmoji && !badgeImg) continue;
 
     const { cx, cy, diameter, radius, angleRad } = computeBadgeCanvasTransform(
       badge,
@@ -135,9 +166,6 @@ function renderBorderBadges(
       state.borderWidth
     );
 
-    const iw = badgeImg.naturalWidth || badgeImg.width || 1;
-    const ih = badgeImg.naturalHeight || badgeImg.height || 1;
-    const aspect = iw / ih;
     const shadowBlur = Math.max(3, diameter * 0.12 * sceneScale);
     const shadowOffsetY = Math.max(1.5, diameter * 0.04 * sceneScale);
 
@@ -156,9 +184,16 @@ function renderBorderBadges(
         ctx.shadowOffsetY = shadowOffsetY;
       }
 
-      const drawW = aspect >= 1 ? diameter : diameter * aspect;
-      const drawH = aspect >= 1 ? diameter / aspect : diameter;
-      ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      if (isEmoji && badge.emoji) {
+        drawCenteredEmoji(ctx, badge.emoji, Math.round(diameter * 0.82));
+      } else if (badgeImg) {
+        const iw = badgeImg.naturalWidth || badgeImg.width || 1;
+        const ih = badgeImg.naturalHeight || badgeImg.height || 1;
+        const aspect = iw / ih;
+        const drawW = aspect >= 1 ? diameter : diameter * aspect;
+        const drawH = aspect >= 1 ? diameter / aspect : diameter;
+        ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      }
     } else {
       const frameLineWidth =
         badge.frameWidth > 0 ? Math.max(1, (badge.frameWidth * s) / 400) : 0;
@@ -174,21 +209,27 @@ function renderBorderBadges(
       }
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.fillStyle =
-        state.backgroundMode === "solid" ? state.backgroundColor : "#0f172a";
+      ctx.fillStyle = badge.frameBgColor || "#0f172a";
       ctx.fill();
       ctx.restore();
 
-      // Clipped cover-fit image inside the circular frame
+      // Clipped content inside the circular frame
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, innerRadius, 0, Math.PI * 2);
       ctx.clip();
 
-      const coverDiameter = innerRadius * 2;
-      const drawW = aspect >= 1 ? coverDiameter * aspect : coverDiameter;
-      const drawH = aspect >= 1 ? coverDiameter : coverDiameter / aspect;
-      ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      if (isEmoji && badge.emoji) {
+        drawCenteredEmoji(ctx, badge.emoji, Math.round(innerRadius * 1.25));
+      } else if (badgeImg) {
+        const iw = badgeImg.naturalWidth || badgeImg.width || 1;
+        const ih = badgeImg.naturalHeight || badgeImg.height || 1;
+        const aspect = iw / ih;
+        const coverDiameter = innerRadius * 2;
+        const drawW = aspect >= 1 ? coverDiameter * aspect : coverDiameter;
+        const drawH = aspect >= 1 ? coverDiameter : coverDiameter / aspect;
+        ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      }
       ctx.restore();
 
       // Optional circular frame ring
@@ -231,10 +272,11 @@ export function renderAvatar(
   }
 
   // Auto-fit scene transform when protruding border badges need breathing room
-  const activeBadges =
-    options?.badgeImages && options.badgeImages.size > 0
-      ? state.badges.filter((b) => options.badgeImages?.has(b.imageId))
-      : [];
+  const activeBadges = state.badges.filter((b) =>
+    b.kind === "emoji"
+      ? Boolean(b.emoji)
+      : Boolean(b.imageId && options?.badgeImages?.has(b.imageId))
+  );
   const sceneLayout = computeAvatarSceneLayout(
     activeBadges,
     state.shape,
@@ -351,7 +393,13 @@ export function renderAvatar(
   }
 
   // 4. Optional border badges / decorations layer (unclipped by shape)
-  renderBorderBadges(ctx, state, sceneLayout.scale, options?.badgeImages);
+  renderBorderBadges(
+    ctx,
+    state,
+    activeBadges,
+    sceneLayout.scale,
+    options?.badgeImages
+  );
 
   if (needsSceneFit) {
     ctx.restore();

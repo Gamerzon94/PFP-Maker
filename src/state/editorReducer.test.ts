@@ -212,4 +212,32 @@ describe("editorReducer", () => {
     expect(state.badges).toHaveLength(0);
     expect(state.selectedBadgeId).toBeNull();
   });
+
+  it("adds emoji badges preserving compound graphemes and ignores empty input", () => {
+    let state = createInitialEditorState(400);
+
+    // Whitespace-only input is ignored
+    state = editorReducer(state, { type: "ADD_EMOJI_BADGE", emoji: "   " });
+    expect(state.badges).toHaveLength(0);
+
+    // Compound emoji grapheme is kept intact and takes only the first grapheme
+    state = editorReducer(state, {
+      type: "ADD_EMOJI_BADGE",
+      emoji: "❤️‍🔥⭐",
+    });
+    expect(state.badges).toHaveLength(1);
+    expect(state.badges[0].kind).toBe("emoji");
+    expect(state.badges[0].emoji).toBe("❤️‍🔥");
+    expect(state.badges[0].frameBgColor).toBe("#0f172a");
+    expect(state.selectedBadgeId).toBe(state.badges[0].id);
+
+    // Updating frameBgColor & emoji works cleanly
+    state = editorReducer(state, {
+      type: "UPDATE_BADGE",
+      id: state.badges[0].id,
+      changes: { emoji: "👑", frameBgColor: "#1e1b4b" },
+    });
+    expect(state.badges[0].emoji).toBe("👑");
+    expect(state.badges[0].frameBgColor).toBe("#1e1b4b");
+  });
 });

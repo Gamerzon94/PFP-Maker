@@ -110,5 +110,19 @@ describe("ImageEditor", () => {
     });
     fireEvent.change(badgeInput, { target: { files: [svgFile] } });
     expect(screen.getByRole("alert")).toHaveTextContent(/SVG/i);
+
+    // Switch to Emoji tab and add quick & custom emoji badges
+    fireEvent.click(screen.getByRole("button", { name: /Emoji/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add 👑/i }));
+    expect(
+      screen.getByRole("button", { name: /Select badge 1: 👑/i })
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const customInput = screen.getByPlaceholderText(/Type or paste any emoji/i);
+    fireEvent.change(customInput, { target: { value: "🚀" } });
+    fireEvent.submit(customInput.closest("form")!);
+    expect(
+      screen.getByRole("button", { name: /Select badge 2: 🚀/i })
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });

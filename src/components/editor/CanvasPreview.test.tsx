@@ -97,6 +97,7 @@ describe("CanvasPreview interactive gestures", () => {
         badges={[
           {
             id: "badge-1",
+            kind: "image",
             imageId: "img-1",
             name: "icon",
             progress: 0.375, // bottom-right (~334, 334 on 400x400)
@@ -108,6 +109,7 @@ describe("CanvasPreview interactive gestures", () => {
             shadow: true,
             frameStyle: "none",
             frameColor: "#ffffff",
+            frameBgColor: "#0f172a",
             frameWidth: 3,
           },
         ]}
