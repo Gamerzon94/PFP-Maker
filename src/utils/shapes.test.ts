@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  computeAvatarSceneLayout,
+  computeBadgeCanvasTransform,
   computeEdgeTextTransform,
   createShapeInnerLinesPath,
   createShapePath,
   drawCircularText,
   drawShapeTexts,
+  getShapePerimeterPoints,
   normalizeReadableAngle,
+  projectPointOntoShapePerimeter,
+  sampleShapePerimeter,
   SHAPE_LIST,
 } from "@/utils/shapes";
 
@@ -436,5 +441,117 @@ describe("shapes geometry and text layout", () => {
     expect(topPos).toEqual([0, -180]);
     expect(botPos).toEqual([0, 180]);
     expect(chamferCtx.scale).toHaveBeenCalledTimes(1);
+  });
+
+  it("samples closed clockwise perimeters with outward normals for all 18 shapes", () => {
+    for (const def of SHAPE_LIST) {
+      const pts = getShapePerimeterPoints(def.id, 400);
+      expect(pts.length).toBeGreaterThanOrEqual(4);
+      // Closed loop: first and last point match
+      expect(pts[0].x).toBeCloseTo(pts[pts.length - 1].x, 2);
+      expect(pts[0].y).toBeCloseTo(pts[pts.length - 1].y, 2);
+
+      // Every sampled point stays within canvas bounds and has unit normal
+      for (const p of [0, 0.25, 0.375, 0.5, 0.75]) {
+        const sample = sampleShapePerimeter(def.id, 400, p);
+        expect(sample.x).toBeGreaterThanOrEqual(-0.5);
+        expect(sample.x).toBeLessThanOrEqual(400.5);
+        expect(sample.y).toBeGreaterThanOrEqual(-0.5);
+        expect(sample.y).toBeLessThanOrEqual(400.5);
+        expect(Math.hypot(sample.normalX, sample.normalY)).toBeCloseTo(1, 3);
+      }
+    }
+
+    // Circle landmarks: 0 = top, 0.25 = right, 0.375 = bottom-right, 0.5 = bottom, 0.75 = left
+    const top = sampleShapePerimeter("circle", 400, 0);
+    expect(top.x).toBeCloseTo(200, 0);
+    expect(top.y).toBeCloseTo(0, 0);
+    expect(top.normalY).toBeCloseTo(-1, 2);
+
+    const right = sampleShapePerimeter("circle", 400, 0.25);
+    expect(right.x).toBeCloseTo(400, 0);
+    expect(right.y).toBeCloseTo(200, 0);
+    expect(right.normalX).toBeCloseTo(1, 2);
+
+    const bottomRight = sampleShapePerimeter("circle", 400, 0.375);
+    expect(bottomRight.x).toBeGreaterThan(335);
+    expect(bottomRight.y).toBeGreaterThan(335);
+  });
+
+  it("projects pointer points back onto shape perimeters accurately", () => {
+    for (const shapeId of ["circle", "square", "heart", "shield", "star"] as const) {
+      const targetProgress = 0.375;
+      const sample = sampleShapePerimeter(shapeId, 400, targetProgress);
+      // Offset point slightly outward along normal and project back
+      const projected = projectPointOntoShapePerimeter(shapeId, 400, {
+        x: sample.x + sample.normalX * 12,
+        y: sample.y + sample.normalY * 12,
+      });
+      const diff = Math.abs(projected.progress - targetProgress);
+      expect(Math.min(diff, 1 - diff)).toBeLessThan(0.02);
+    }
+  });
+
+  it("places badges inside (-100), centered (0), and outside (+100) and auto-fits overhanging badges without clipping", () => {
+    const baseBadge = {
+      progress: 0, // 12 o'clock (top edge of circle touches y = 0)
+      radialOffset: 0,
+      size: 24, // 96px diameter on 400px canvas -> radius 48
+      rotation: 0,
+      followBorderAngle: false,
+      shadow: false,
+    };
+
+    const inside = computeBadgeCanvasTransform(
+      { ...baseBadge, radialOffset: -100 },
+      "circle",
+      400,
+      20
+    );
+    const centered = computeBadgeCanvasTransform(
+      { ...baseBadge, radialOffset: 0 },
+      "circle",
+      400,
+      20
+    );
+    const outside = computeBadgeCanvasTransform(
+      { ...baseBadge, radialOffset: 100 },
+      "circle",
+      400,
+      20
+    );
+
+    // At 12 o'clock (y = 0, outward normal = -y):
+    // Inside -> outer top edge flush at y = 0 (cy = radius = 48)
+    expect(inside.cy).toBeCloseTo(48, 1);
+    // Centered -> center sits at middle of 20px border (cy = 10)
+    expect(centered.cy).toBeCloseTo(10, 1);
+    // Outside -> bottom edge touches outer border y = 0 (cy = -radius = -48)
+    expect(outside.cy).toBeCloseTo(-48, 1);
+
+    // Inside or bottom-right corner badges keep full-size canvas (scale = 1)
+    const cornerLayout = computeAvatarSceneLayout(
+      [{ ...baseBadge, progress: 0.375, radialOffset: 0 }],
+      "circle",
+      400,
+      20
+    );
+    expect(cornerLayout.scale).toBe(1);
+    expect(cornerLayout.offset).toBe(0);
+
+    // Top centered & top outside badges auto-fit so the entire badge stays within [0, 400]
+    for (const offset of [0, 100]) {
+      const layout = computeAvatarSceneLayout(
+        [{ ...baseBadge, radialOffset: offset, shadow: true }],
+        "circle",
+        400,
+        20
+      );
+      expect(layout.scale).toBeLessThan(1);
+      expect(layout.offset).toBeGreaterThan(0);
+      const t = layout.badgeTransforms[0];
+      expect(t.cy - t.radius).toBeGreaterThanOrEqual(0);
+      expect(t.cy + t.radius).toBeLessThanOrEqual(400);
+    }
   });
 });

@@ -29,10 +29,16 @@ function createRenderMockContext() {
     drawImage: vi.fn(),
     createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     stroke: vi.fn(),
+    fill: vi.fn(),
     strokeText: vi.fn(),
     fillText: vi.fn(),
     measureText: vi.fn((txt: string) => ({ width: txt.length * 12 })),
     filter: "none",
+    globalAlpha: 1,
+    shadowColor: "transparent",
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
     strokeStyle: "",
     fillStyle: "",
     lineWidth: 1,
@@ -189,5 +195,136 @@ describe("canvasRenderer utilities", () => {
       borderWidth: 0,
     });
     expect(mockCtx.stroke).not.toHaveBeenCalled();
+  });
+
+  it("renders optional border badges on top of border and text in free PNG and circular frame modes", () => {
+    const events: string[] = [];
+    const mockCtx = createRenderMockContext();
+    mockCtx.stroke.mockImplementation(() => {
+      events.push("stroke");
+    });
+    mockCtx.fillText.mockImplementation(() => {
+      events.push("text");
+    });
+    mockCtx.drawImage.mockImplementation((source: unknown) => {
+      events.push(source === mainImg ? "main-img" : "badge-img");
+    });
+
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const mainImg = { naturalWidth: 600, naturalHeight: 600 } as HTMLImageElement;
+    const badgeImg1 = { naturalWidth: 200, naturalHeight: 100 } as HTMLImageElement;
+    const badgeImg2 = { naturalWidth: 300, naturalHeight: 300 } as HTMLImageElement;
+
+    const base = createInitialEditorState(400);
+    const state = {
+      ...base,
+      textTop: "HI",
+      badges: [
+        {
+          id: "b1",
+          imageId: "img1",
+          name: "sticker",
+          progress: 0.375,
+          radialOffset: 0,
+          size: 25,
+          rotation: 0,
+          followBorderAngle: false,
+          opacity: 0.9,
+          shadow: true,
+          frameStyle: "none" as const,
+          frameColor: "#ffffff",
+          frameWidth: 3,
+        },
+        {
+          id: "b2",
+          imageId: "img2",
+          name: "emblem",
+          progress: 0.625,
+          radialOffset: 0,
+          size: 20,
+          rotation: 15,
+          followBorderAngle: false,
+          opacity: 1,
+          shadow: true,
+          frameStyle: "borderMatch" as const,
+          frameColor: "#ffffff",
+          frameWidth: 4,
+        },
+      ],
+      selectedBadgeId: "b1",
+    };
+
+    const badgeImages = new Map<string, HTMLImageElement>([
+      ["img1", badgeImg1],
+      ["img2", badgeImg2],
+    ]);
+
+    renderAvatar(canvas, mainImg, state, { badgeImages });
+
+    // Ordering: main photo -> border stroke -> text -> badge 1 -> badge 2 + its circular ring stroke
+    expect(events[0]).toBe("main-img");
+    expect(events.indexOf("stroke")).toBeGreaterThan(0);
+    const firstBadgeIdx = events.indexOf("badge-img");
+    expect(firstBadgeIdx).toBeGreaterThan(events.lastIndexOf("text"));
+    expect(events.filter((e) => e === "badge-img")).toHaveLength(2);
+
+    // Free PNG preserves 2:1 aspect ratio inside 100px diameter (100x50)
+    const badge1DrawCall = mockCtx.drawImage.mock.calls.find(
+      (call) => call[0] === badgeImg1
+    );
+    expect(badge1DrawCall).toBeDefined();
+    expect(badge1DrawCall?.[3]).toBeCloseTo(100);
+    expect(badge1DrawCall?.[4]).toBeCloseTo(50);
+
+    // Circular badge fills backing disk and strokes its ring
+    expect(mockCtx.fill).toHaveBeenCalledTimes(1);
+  });
+
+  it("auto-fits the entire avatar scene when a badge protrudes outside the top edge", () => {
+    const mockCtx = createRenderMockContext();
+    const canvas = {
+      width: 400,
+      height: 400,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const mainImg = { naturalWidth: 500, naturalHeight: 500 } as HTMLImageElement;
+    const badgeImg = { naturalWidth: 200, naturalHeight: 200 } as HTMLImageElement;
+
+    const state = {
+      ...createInitialEditorState(400),
+      borderWidth: 20,
+      badges: [
+        {
+          id: "b-top",
+          imageId: "img-top",
+          name: "crown",
+          progress: 0, // 12 o'clock
+          radialOffset: 100, // completely outside touching outer border
+          size: 22,
+          rotation: 0,
+          followBorderAngle: false,
+          opacity: 1,
+          shadow: true,
+          frameStyle: "none" as const,
+          frameColor: "#ffffff",
+          frameWidth: 3,
+        },
+      ],
+      selectedBadgeId: "b-top",
+    };
+
+    renderAvatar(canvas, mainImg, state, {
+      badgeImages: new Map([["img-top", badgeImg]]),
+    });
+
+    // Uniform auto-fit scale (< 1) is applied before drawing layers
+    const scaleCall = mockCtx.scale.mock.calls[0] as [number, number];
+    expect(scaleCall).toBeDefined();
+    expect(scaleCall[0]).toBeLessThan(1);
+    expect(scaleCall[1]).toBeCloseTo(scaleCall[0]);
   });
 });

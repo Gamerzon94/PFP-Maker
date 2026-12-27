@@ -57,6 +57,22 @@ function deriveCoalesceKey(action: EditorAction): string | null {
       return null;
     case "UPDATE_COLOR":
       return `color-${action.id}`;
+    case "UPDATE_BADGE": {
+      const keys = Object.keys(action.changes).sort();
+      const continuousFields = new Set([
+        "progress",
+        "radialOffset",
+        "size",
+        "rotation",
+        "opacity",
+        "frameWidth",
+        "frameColor",
+      ]);
+      if (keys.length > 0 && keys.every((k) => continuousFields.has(k))) {
+        return `badge-${action.id}-${keys.join(",")}`;
+      }
+      return null;
+    }
     default:
       return null;
   }
@@ -91,6 +107,15 @@ export function historyReducer(
 
   const nextPresent = editorReducer(state.present, action.action);
   if (nextPresent === state.present) return state;
+
+  // Selecting/deselecting a badge updates UI focus without polluting undo history
+  if (action.action.type === "SELECT_BADGE") {
+    return {
+      ...state,
+      present: nextPresent,
+      lastCoalesceKey: null,
+    };
+  }
 
   const key = action.coalesceKey ?? deriveCoalesceKey(action.action);
   const shouldCoalesce = key !== null && key === state.lastCoalesceKey;

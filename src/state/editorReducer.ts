@@ -4,13 +4,14 @@ import {
   type FilterPresetId,
   type ImageAdjustments,
 } from "@/utils/presets";
-import type { Shape } from "@/utils/shapes";
+import { wrapProgress, type Shape } from "@/utils/shapes";
 
 export type { Shape } from "@/utils/shapes";
 export type { FilterPresetId, ImageAdjustments } from "@/utils/presets";
 
 export type BackgroundMode = "transparent" | "solid";
 export type ExportFormat = "png" | "webp" | "jpeg";
+export type BadgeFrameStyle = "none" | "circle" | "borderMatch";
 
 export interface ColorStop {
   id: string;
@@ -20,6 +21,22 @@ export interface ColorStop {
 export interface Position {
   x: number;
   y: number;
+}
+
+export interface BorderBadge {
+  id: string;
+  imageId: string;
+  name: string;
+  progress: number;
+  radialOffset: number;
+  size: number;
+  rotation: number;
+  followBorderAngle: boolean;
+  opacity: number;
+  shadow: boolean;
+  frameStyle: BadgeFrameStyle;
+  frameColor: string;
+  frameWidth: number;
 }
 
 export interface EditorState {
@@ -49,10 +66,21 @@ export interface EditorState {
   textOpacity: number;
   isBold: boolean;
   isItalic: boolean;
+  badges: BorderBadge[];
+  selectedBadgeId: string | null;
 }
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 4;
+export const MAX_BADGES = 10;
+export const MIN_BADGE_SIZE = 8;
+export const MAX_BADGE_SIZE = 45;
+export const MIN_BADGE_OFFSET = -130;
+export const MAX_BADGE_OFFSET = 130;
+
+const DEFAULT_BADGE_SLOTS = [
+  0.375, 0.625, 0.125, 0.875, 0.5, 0, 0.25, 0.75,
+] as const;
 
 let fallbackColorCounter = 0;
 
@@ -65,6 +93,32 @@ export function createColorId(): string {
   }
   fallbackColorCounter += 1;
   return `color-${fallbackColorCounter}`;
+}
+
+export function createBadgeId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  fallbackColorCounter += 1;
+  return `badge-${fallbackColorCounter}`;
+}
+
+function circularProgressDistance(a: number, b: number): number {
+  const diff = Math.abs(wrapProgress(a) - wrapProgress(b));
+  return Math.min(diff, 1 - diff);
+}
+
+function pickNextBadgeProgress(existing: readonly BorderBadge[]): number {
+  for (const slot of DEFAULT_BADGE_SLOTS) {
+    const occupied = existing.some(
+      (b) => circularProgressDistance(b.progress, slot) < 0.04
+    );
+    if (!occupied) return slot;
+  }
+  return wrapProgress(0.375 + existing.length * 0.1);
 }
 
 export function createDefaultColors(): ColorStop[] {
@@ -103,6 +157,8 @@ export function createInitialEditorState(initialSize = 400): EditorState {
     textOpacity: 1,
     isBold: true,
     isItalic: false,
+    badges: [],
+    selectedBadgeId: null,
   };
 }
 
@@ -139,6 +195,17 @@ export type EditorAction =
   | { type: "TOGGLE_FLIP_V" }
   | { type: "TOGGLE_BOLD" }
   | { type: "TOGGLE_ITALIC" }
+  | { type: "ADD_BADGE"; imageId: string; name: string; progress?: number }
+  | {
+      type: "UPDATE_BADGE";
+      id: string;
+      changes: Partial<Omit<BorderBadge, "id" | "imageId">>;
+    }
+  | { type: "REMOVE_BADGE"; id: string }
+  | { type: "DUPLICATE_BADGE"; id: string }
+  | { type: "REORDER_BADGE"; id: string; direction: "up" | "down" }
+  | { type: "SELECT_BADGE"; id: string | null }
+  | { type: "CLEAR_BADGES" }
   | { type: "AUTO_CENTER" }
   | { type: "RESET_ALL"; initialSize: number };
 
@@ -288,6 +355,124 @@ export function editorReducer(
 
     case "TOGGLE_ITALIC":
       return { ...state, isItalic: !state.isItalic };
+
+    case "ADD_BADGE": {
+      if (state.badges.length >= MAX_BADGES) return state;
+      const newBadge: BorderBadge = {
+        id: createBadgeId(),
+        imageId: action.imageId,
+        name: action.name,
+        progress:
+          action.progress !== undefined
+            ? wrapProgress(action.progress)
+            : pickNextBadgeProgress(state.badges),
+        radialOffset: 0,
+        size: 24,
+        rotation: 0,
+        followBorderAngle: false,
+        opacity: 1,
+        shadow: true,
+        frameStyle: "none",
+        frameColor: "#ffffff",
+        frameWidth: 3,
+      };
+      return {
+        ...state,
+        badges: [...state.badges, newBadge],
+        selectedBadgeId: newBadge.id,
+      };
+    }
+
+    case "UPDATE_BADGE": {
+      let changed = false;
+      const nextBadges = state.badges.map((badge) => {
+        if (badge.id !== action.id) return badge;
+        changed = true;
+        const next: BorderBadge = { ...badge, ...action.changes };
+        if (action.changes.progress !== undefined) {
+          next.progress = wrapProgress(action.changes.progress);
+        }
+        if (action.changes.radialOffset !== undefined) {
+          next.radialOffset = clamp(
+            action.changes.radialOffset,
+            MIN_BADGE_OFFSET,
+            MAX_BADGE_OFFSET
+          );
+        }
+        if (action.changes.size !== undefined) {
+          next.size = clamp(action.changes.size, MIN_BADGE_SIZE, MAX_BADGE_SIZE);
+        }
+        if (action.changes.rotation !== undefined) {
+          next.rotation = normalizeRotation(action.changes.rotation);
+        }
+        if (action.changes.opacity !== undefined) {
+          next.opacity = clamp(action.changes.opacity, 0, 1);
+        }
+        if (action.changes.frameWidth !== undefined) {
+          next.frameWidth = clamp(action.changes.frameWidth, 0, 12);
+        }
+        return next;
+      });
+      return changed ? { ...state, badges: nextBadges } : state;
+    }
+
+    case "REMOVE_BADGE": {
+      const idx = state.badges.findIndex((b) => b.id === action.id);
+      if (idx === -1) return state;
+      const nextBadges = state.badges.filter((b) => b.id !== action.id);
+      let nextSelected = state.selectedBadgeId;
+      if (state.selectedBadgeId === action.id) {
+        const fallback = nextBadges[Math.min(idx, nextBadges.length - 1)];
+        nextSelected = fallback ? fallback.id : null;
+      }
+      return {
+        ...state,
+        badges: nextBadges,
+        selectedBadgeId: nextSelected,
+      };
+    }
+
+    case "DUPLICATE_BADGE": {
+      if (state.badges.length >= MAX_BADGES) return state;
+      const source = state.badges.find((b) => b.id === action.id);
+      if (!source) return state;
+      const clone: BorderBadge = {
+        ...source,
+        id: createBadgeId(),
+        progress: wrapProgress(source.progress + 0.08),
+      };
+      return {
+        ...state,
+        badges: [...state.badges, clone],
+        selectedBadgeId: clone.id,
+      };
+    }
+
+    case "REORDER_BADGE": {
+      const idx = state.badges.findIndex((b) => b.id === action.id);
+      if (idx === -1) return state;
+      const targetIdx = action.direction === "up" ? idx + 1 : idx - 1;
+      if (targetIdx < 0 || targetIdx >= state.badges.length) return state;
+      const nextBadges = [...state.badges];
+      const [moved] = nextBadges.splice(idx, 1);
+      nextBadges.splice(targetIdx, 0, moved);
+      return { ...state, badges: nextBadges };
+    }
+
+    case "SELECT_BADGE": {
+      if (action.id === state.selectedBadgeId) return state;
+      if (
+        action.id !== null &&
+        !state.badges.some((b) => b.id === action.id)
+      ) {
+        return state;
+      }
+      return { ...state, selectedBadgeId: action.id };
+    }
+
+    case "CLEAR_BADGES":
+      if (state.badges.length === 0) return state;
+      return { ...state, badges: [], selectedBadgeId: null };
 
     case "AUTO_CENTER":
       return {

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   createInitialEditorState,
   editorReducer,
+  MAX_BADGE_OFFSET,
+  MAX_BADGE_SIZE,
+  MAX_BADGES,
   MAX_ZOOM,
+  MIN_BADGE_OFFSET,
+  MIN_BADGE_SIZE,
   MIN_ZOOM,
 } from "@/state/editorReducer";
 
@@ -123,5 +128,88 @@ describe("editorReducer", () => {
     state = editorReducer(state, { type: "RESET_ALL", initialSize: 500 });
     expect(state.textTop).toBe("");
     expect(state.exportSize).toBe(500);
+  });
+
+  it("manages multiple border badges with non-overlapping defaults, clamping, duplicate, reorder, and removal", () => {
+    let state = createInitialEditorState(400);
+
+    // Add two badges -> auto-placed at distinct slots (0.375 bottom-right, 0.625 bottom-left)
+    state = editorReducer(state, {
+      type: "ADD_BADGE",
+      imageId: "img-1",
+      name: "beast-ball",
+    });
+    state = editorReducer(state, {
+      type: "ADD_BADGE",
+      imageId: "img-2",
+      name: "star-icon",
+    });
+
+    expect(state.badges).toHaveLength(2);
+    expect(state.badges[0].progress).toBeCloseTo(0.375);
+    expect(state.badges[1].progress).toBeCloseTo(0.625);
+    expect(state.selectedBadgeId).toBe(state.badges[1].id);
+
+    const firstId = state.badges[0].id;
+    const secondId = state.badges[1].id;
+
+    // Clamping & wrapping on UPDATE_BADGE
+    state = editorReducer(state, {
+      type: "UPDATE_BADGE",
+      id: firstId,
+      changes: {
+        progress: 1.25,
+        size: 999,
+        radialOffset: -999,
+        opacity: 2,
+        frameStyle: "borderMatch",
+      },
+    });
+    expect(state.badges[0].progress).toBeCloseTo(0.25);
+    expect(state.badges[0].size).toBe(MAX_BADGE_SIZE);
+    expect(state.badges[0].radialOffset).toBe(MIN_BADGE_OFFSET);
+    expect(state.badges[0].opacity).toBe(1);
+    expect(state.badges[0].frameStyle).toBe("borderMatch");
+
+    state = editorReducer(state, {
+      type: "UPDATE_BADGE",
+      id: firstId,
+      changes: { size: 1, radialOffset: 999 },
+    });
+    expect(state.badges[0].size).toBe(MIN_BADGE_SIZE);
+    expect(state.badges[0].radialOffset).toBe(MAX_BADGE_OFFSET);
+
+    // Reorder first badge up
+    state = editorReducer(state, {
+      type: "REORDER_BADGE",
+      id: firstId,
+      direction: "up",
+    });
+    expect(state.badges.map((b) => b.id)).toEqual([secondId, firstId]);
+
+    // Duplicate badge
+    state = editorReducer(state, { type: "DUPLICATE_BADGE", id: firstId });
+    expect(state.badges).toHaveLength(3);
+    expect(state.selectedBadgeId).toBe(state.badges[2].id);
+
+    // Remove selected badge -> falls back cleanly
+    const thirdId = state.badges[2].id;
+    state = editorReducer(state, { type: "REMOVE_BADGE", id: thirdId });
+    expect(state.badges).toHaveLength(2);
+    expect(state.selectedBadgeId).toBe(firstId);
+
+    // Enforce MAX_BADGES cap
+    for (let i = 0; i < MAX_BADGES + 3; i++) {
+      state = editorReducer(state, {
+        type: "ADD_BADGE",
+        imageId: `img-extra-${i}`,
+        name: `extra-${i}`,
+      });
+    }
+    expect(state.badges).toHaveLength(MAX_BADGES);
+
+    state = editorReducer(state, { type: "CLEAR_BADGES" });
+    expect(state.badges).toHaveLength(0);
+    expect(state.selectedBadgeId).toBeNull();
   });
 });

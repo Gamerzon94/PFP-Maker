@@ -1,13 +1,22 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import type { ColorStop, EditorAction } from "@/state/editorReducer";
+import type {
+  BorderBadge,
+  ColorStop,
+  EditorAction,
+} from "@/state/editorReducer";
 import { GRADIENT_PRESETS } from "@/utils/presets";
+import { BorderBadgesSection } from "./BorderBadgesSection";
 
 interface BorderPanelProps {
   borderWidth: number;
   borderOpacity: number;
   gradientAngle: number;
   colors: ColorStop[];
+  badges: BorderBadge[];
+  selectedBadgeId: string | null;
+  badgeThumbnails: Record<string, string>;
+  onBadgeFilesSelected: (files: File[]) => void;
   dispatch: (action: EditorAction) => void;
 }
 
@@ -27,6 +36,10 @@ export const BorderPanel: React.FC<BorderPanelProps> = ({
   borderOpacity,
   gradientAngle,
   colors,
+  badges,
+  selectedBadgeId,
+  badgeThumbnails,
+  onBadgeFilesSelected,
   dispatch,
 }) => {
   const { t } = useTranslation();
@@ -179,6 +192,15 @@ export const BorderPanel: React.FC<BorderPanelProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Collapsible Optional Border Badges / Decorations */}
+      <BorderBadgesSection
+        badges={badges}
+        selectedBadgeId={selectedBadgeId}
+        badgeThumbnails={badgeThumbnails}
+        onBadgeFilesSelected={onBadgeFilesSelected}
+        dispatch={dispatch}
+      />
     </div>
   );
 };

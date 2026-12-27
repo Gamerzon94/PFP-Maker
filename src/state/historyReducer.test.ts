@@ -63,4 +63,37 @@ describe("historyReducer", () => {
     }
     expect(history.past.length).toBeLessThanOrEqual(MAX_HISTORY_LENGTH);
   });
+
+  it("coalesces badge dragging without polluting undo history on badge selection", () => {
+    let history = createInitialHistoryState(400);
+
+    history = historyReducer(history, {
+      type: "EDITOR",
+      action: { type: "ADD_BADGE", imageId: "b-img-1", name: "badge-1" },
+    });
+    const badgeId = history.present.badges[0].id;
+
+    // Continuous drag updates coalesce into a single undo entry
+    history = historyReducer(history, {
+      type: "EDITOR",
+      action: { type: "UPDATE_BADGE", id: badgeId, changes: { progress: 0.4 } },
+    });
+    history = historyReducer(history, {
+      type: "EDITOR",
+      action: { type: "UPDATE_BADGE", id: badgeId, changes: { progress: 0.5 } },
+    });
+    expect(history.past).toHaveLength(2); // initial + ADD_BADGE
+
+    // Selecting/deselecting does not add an undo step
+    history = historyReducer(history, {
+      type: "EDITOR",
+      action: { type: "SELECT_BADGE", id: null },
+    });
+    expect(history.present.selectedBadgeId).toBeNull();
+    expect(history.past).toHaveLength(2);
+
+    // Undo reverts the entire drag back to default 0.375
+    history = historyReducer(history, { type: "UNDO" });
+    expect(history.present.badges[0].progress).toBeCloseTo(0.375);
+  });
 });

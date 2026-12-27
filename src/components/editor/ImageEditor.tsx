@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { EditorAction } from "@/state/editorReducer";
+import {
+  createBadgeId,
+  MAX_BADGES,
+  type EditorAction,
+} from "@/state/editorReducer";
 import {
   createInitialHistoryState,
   historyReducer,
@@ -31,9 +35,16 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const badgeAssetsRef = useRef<
+    Map<string, { img: HTMLImageElement; url: string }>
+  >(new Map());
   const copiedTimerRef = useRef<number | null>(null);
 
   const [imgElement, setImgElement] = useState<HTMLImageElement | null>(null);
+  const [badgeThumbnails, setBadgeThumbnails] = useState<
+    Record<string, string>
+  >({});
+  const [badgeAssetVersion, setBadgeAssetVersion] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fontVersion, setFontVersion] = useState(0);
   const [renderVersion, setRenderVersion] = useState(0);
@@ -57,13 +68,18 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     state.exportSize * Math.max(1, state.zoom)
   );
 
-  // Clean up object URL & timers on unmount
+  // Clean up object URLs & timers on unmount
   useEffect(() => {
+    const assetsMap = badgeAssetsRef.current;
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
       }
+      for (const asset of assetsMap.values()) {
+        URL.revokeObjectURL(asset.url);
+      }
+      assetsMap.clear();
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
       }
@@ -103,6 +119,47 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       img.src = nextUrl;
     },
     [dispatchEditor, t]
+  );
+
+  const handleBadgeFilesSelected = useCallback(
+    (files: File[]) => {
+      const remainingSlots = Math.max(0, MAX_BADGES - state.badges.length);
+      if (remainingSlots === 0) return;
+
+      const acceptedFiles = files.slice(0, remainingSlots);
+      for (const file of acceptedFiles) {
+        const validation = validateImageFile(file);
+        if (!validation.ok) {
+          setErrorMessage(
+            validation.reason === "too_large"
+              ? t("error_file_too_large")
+              : t("error_invalid_file")
+          );
+          continue;
+        }
+
+        setErrorMessage(null);
+        const nextUrl = URL.createObjectURL(file);
+        const badgeImg = new Image();
+        const imageId = createBadgeId();
+        const cleanName = file.name.replace(/\.[^.]+$/, "") || "badge";
+
+        badgeImg.onload = () => {
+          badgeAssetsRef.current.set(imageId, { img: badgeImg, url: nextUrl });
+          setBadgeThumbnails((prev) => ({ ...prev, [imageId]: nextUrl }));
+          setBadgeAssetVersion((v) => v + 1);
+          dispatchEditor({ type: "ADD_BADGE", imageId, name: cleanName });
+        };
+
+        badgeImg.onerror = () => {
+          URL.revokeObjectURL(nextUrl);
+          setErrorMessage(t("error_load_failed"));
+        };
+
+        badgeImg.src = nextUrl;
+      }
+    },
+    [dispatchEditor, state.badges.length, t]
   );
 
   // Global paste (Ctrl+V) to load an image directly from clipboard
@@ -175,20 +232,24 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     };
   }, [hasText, state.fontFamily, state.fontSize, state.isBold, state.isItalic]);
 
-  // Effect 2: Redraw canvas via requestAnimationFrame when visual state or font changes
+  // Effect 2: Redraw canvas via requestAnimationFrame when visual state, font, or badge assets change
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !imgElement) return;
 
     const rafId = window.requestAnimationFrame(() => {
-      renderAvatar(canvas, imgElement, state);
+      const badgeImages = new Map<string, HTMLImageElement>();
+      for (const [id, asset] of badgeAssetsRef.current.entries()) {
+        badgeImages.set(id, asset.img);
+      }
+      renderAvatar(canvas, imgElement, state, { badgeImages });
       setRenderVersion((v) => v + 1);
     });
 
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [imgElement, state, fontVersion]);
+  }, [imgElement, state, fontVersion, badgeAssetVersion]);
 
   const handlePanDelta = useCallback(
     (dx: number, dy: number) => {
@@ -227,14 +288,37 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
     dispatchEditor({ type: "AUTO_CENTER" });
   }, [dispatchEditor]);
 
+  const handleSelectBadge = useCallback(
+    (id: string | null) => {
+      dispatchEditor({ type: "SELECT_BADGE", id });
+    },
+    [dispatchEditor]
+  );
+
+  const handleMoveBadge = useCallback(
+    (id: string, progress: number) => {
+      dispatchEditor({
+        type: "UPDATE_BADGE",
+        id,
+        changes: { progress },
+      });
+    },
+    [dispatchEditor]
+  );
+
   const createExportCanvas = useCallback((): HTMLCanvasElement | null => {
     if (!imgElement) return null;
     if (state.exportFormat !== "jpeg") {
       return canvasRef.current;
     }
     const offscreen = document.createElement("canvas");
+    const badgeImages = new Map<string, HTMLImageElement>();
+    for (const [id, asset] of badgeAssetsRef.current.entries()) {
+      badgeImages.set(id, asset.img);
+    }
     renderAvatar(offscreen, imgElement, state, {
       forceOpaqueBackground: true,
+      badgeImages,
     });
     return offscreen;
   }, [imgElement, state]);
@@ -309,9 +393,9 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
   }, [imgElement, t]);
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 p-6 max-w-7xl mx-auto bg-gray-900 text-white rounded-3xl shadow-2xl">
+    <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 p-4 sm:p-6 max-w-7xl mx-auto bg-gray-900 text-white rounded-2xl sm:rounded-3xl shadow-2xl">
       {/* Left Column: Controls */}
-      <div className="w-full lg:w-96 space-y-4 overflow-y-auto max-h-[85vh] pr-2 custom-scrollbar">
+      <div className="w-full lg:w-96 space-y-4 lg:overflow-y-auto lg:max-h-[85vh] lg:pr-2 custom-scrollbar">
         <div className="flex justify-between items-center gap-2 border-b border-gray-700 pb-2">
           <p className="text-lg font-black italic">{t("editor_title")}</p>
           <button
@@ -351,6 +435,10 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
           borderOpacity={state.borderOpacity}
           gradientAngle={state.gradientAngle}
           colors={state.colors}
+          badges={state.badges}
+          selectedBadgeId={state.selectedBadgeId}
+          badgeThumbnails={badgeThumbnails}
+          onBadgeFilesSelected={handleBadgeFilesSelected}
           dispatch={dispatchEditor}
         />
 
@@ -373,6 +461,10 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
       <CanvasPreview
         canvasRef={canvasRef}
         hasImage={Boolean(imgElement)}
+        shape={state.shape}
+        borderWidth={state.borderWidth}
+        badges={state.badges}
+        selectedBadgeId={state.selectedBadgeId}
         exportSize={state.exportSize}
         exportFormat={state.exportFormat}
         zoom={state.zoom}
@@ -387,6 +479,8 @@ export const ImageEditor: React.FC<{ initialSize?: number }> = ({
         onZoomBy={handleZoomBy}
         onRotateBy={handleRotateBy}
         onAutoCenter={handleAutoCenter}
+        onSelectBadge={handleSelectBadge}
+        onMoveBadge={handleMoveBadge}
         onUndo={() => dispatchHistory({ type: "UNDO" })}
         onRedo={() => dispatchHistory({ type: "REDO" })}
         onCopy={handleCopyToClipboard}

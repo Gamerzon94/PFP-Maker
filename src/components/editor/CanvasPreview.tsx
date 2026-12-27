@@ -1,16 +1,27 @@
 import React, {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { ExportFormat } from "@/state/editorReducer";
+import type { BorderBadge, ExportFormat, Shape } from "@/state/editorReducer";
+import {
+  computeAvatarSceneLayout,
+  getShapePerimeterPoints,
+  projectPointOntoShapePerimeter,
+} from "@/utils/shapes";
 
 interface CanvasPreviewProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   hasImage: boolean;
+  shape?: Shape;
+  borderWidth?: number;
+  badges?: BorderBadge[];
+  selectedBadgeId?: string | null;
   exportSize: number;
   exportFormat: ExportFormat;
   zoom: number;
@@ -29,6 +40,8 @@ interface CanvasPreviewProps {
   onZoomBy: (delta: number) => void;
   onRotateBy: (delta: number) => void;
   onAutoCenter: () => void;
+  onSelectBadge?: (id: string | null) => void;
+  onMoveBadge?: (id: string, progress: number) => void;
   onUndo: () => void;
   onRedo: () => void;
   onCopy: () => void;
@@ -40,6 +53,10 @@ const SOCIAL_PREVIEW_SIZES = [36, 56, 80] as const;
 export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   canvasRef,
   hasImage,
+  shape = "circle",
+  borderWidth = 40,
+  badges = [],
+  selectedBadgeId = null,
   exportSize,
   exportFormat,
   zoom,
@@ -54,6 +71,8 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   onZoomBy,
   onRotateBy,
   onAutoCenter,
+  onSelectBadge,
+  onMoveBadge,
   onUndo,
   onRedo,
   onCopy,
@@ -61,11 +80,14 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isPanning, setIsPanning] = useState(false);
+  const [isDraggingBadge, setIsDraggingBadge] = useState(false);
+  const [hoveredBadgeId, setHoveredBadgeId] = useState<string | null>(null);
   const [socialTheme, setSocialTheme] = useState<"dark" | "light">("dark");
 
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(
     new Map()
   );
+  const draggingBadgeIdRef = useRef<string | null>(null);
   const lastPinchDistRef = useRef<number | null>(null);
   const zoomRef = useRef(zoom);
   const exportSizeRef = useRef(exportSize);
@@ -73,11 +95,38 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
 
   const previewCanvasesRef = useRef<Array<HTMLCanvasElement | null>>([]);
 
+  const sceneLayout = useMemo(
+    () => computeAvatarSceneLayout(badges, shape, exportSize, borderWidth),
+    [badges, shape, exportSize, borderWidth]
+  );
+  const sceneScaleRef = useRef(sceneLayout.scale);
+
+  const badgeTransforms = useMemo(
+    () =>
+      badges.map((badge, idx) => ({
+        badge,
+        transform: sceneLayout.badgeTransforms[idx],
+      })),
+    [badges, sceneLayout]
+  );
+
+  const perimeterGuidePoints = useMemo(() => {
+    if (!isDraggingBadge) return "";
+    return getShapePerimeterPoints(shape, exportSize)
+      .map((pt) => {
+        const sx = sceneLayout.offset + pt.x * sceneLayout.scale;
+        const sy = sceneLayout.offset + pt.y * sceneLayout.scale;
+        return `${sx.toFixed(1)},${sy.toFixed(1)}`;
+      })
+      .join(" ");
+  }, [isDraggingBadge, shape, exportSize, sceneLayout]);
+
   useEffect(() => {
     zoomRef.current = zoom;
     exportSizeRef.current = exportSize;
     onZoomAtPointRef.current = onZoomAtPoint;
-  }, [zoom, exportSize, onZoomAtPoint]);
+    sceneScaleRef.current = sceneLayout.scale;
+  }, [zoom, exportSize, onZoomAtPoint, sceneLayout.scale]);
 
   // Attach native non-passive wheel listener so mouse wheel zooms smoothly without scrolling page
   useEffect(() => {
@@ -91,11 +140,12 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
 
       const scaleX = rect.width > 0 ? s / rect.width : 1;
       const scaleY = rect.height > 0 ? s / rect.height : 1;
+      const sceneScale = sceneScaleRef.current || 1;
 
       const cursorOffsetX =
-        (e.clientX - (rect.left + rect.width / 2)) * scaleX;
+        ((e.clientX - (rect.left + rect.width / 2)) * scaleX) / sceneScale;
       const cursorOffsetY =
-        (e.clientY - (rect.top + rect.height / 2)) * scaleY;
+        ((e.clientY - (rect.top + rect.height / 2)) * scaleY) / sceneScale;
 
       const currentZoom = zoomRef.current;
       const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
@@ -135,15 +185,69 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
     });
   }, [canvasRef, hasImage, renderVersion, socialTheme]);
 
+  const getCanvasPoint = (
+    canvas: HTMLCanvasElement,
+    clientX: number,
+    clientY: number
+  ) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? exportSize / rect.width : 1;
+    const scaleY = rect.height > 0 ? exportSize / rect.height : 1;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+      rect,
+      scaleX,
+      scaleY,
+    };
+  };
+
+  const hitTestBadge = (
+    canvasX: number,
+    canvasY: number,
+    isTouch: boolean
+  ): string | null => {
+    if (badgeTransforms.length === 0) return null;
+    const minHitRadius = exportSize * (isTouch ? 0.085 : 0.045);
+
+    for (let i = badgeTransforms.length - 1; i >= 0; i--) {
+      const { badge, transform } = badgeTransforms[i];
+      const hitRadius = Math.max(transform.radius, minHitRadius);
+      if (
+        Math.hypot(canvasX - transform.cx, canvasY - transform.cy) <= hitRadius
+      ) {
+        return badge.id;
+      }
+    }
+    return null;
+  };
+
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (!hasImage) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (typeof e.currentTarget.setPointerCapture === "function") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 1) {
-      setIsPanning(true);
+      const { x, y } = getCanvasPoint(e.currentTarget, e.clientX, e.clientY);
+      const hitId = hitTestBadge(x, y, e.pointerType === "touch");
+
+      if (hitId) {
+        draggingBadgeIdRef.current = hitId;
+        setIsDraggingBadge(true);
+        setIsPanning(false);
+        onSelectBadge?.(hitId);
+      } else {
+        draggingBadgeIdRef.current = null;
+        setIsDraggingBadge(false);
+        setIsPanning(true);
+      }
       lastPinchDistRef.current = null;
     } else if (activePointersRef.current.size === 2) {
+      // Transition cleanly into pinch-zoom on touch devices
+      draggingBadgeIdRef.current = null;
+      setIsDraggingBadge(false);
       const [p1, p2] = Array.from(activePointersRef.current.values());
       lastPinchDistRef.current = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       setIsPanning(false);
@@ -151,20 +255,41 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!activePointersRef.current.has(e.pointerId)) return;
+    const { x, y, rect, scaleX, scaleY } = getCanvasPoint(
+      e.currentTarget,
+      e.clientX,
+      e.clientY
+    );
+
+    // Desktop hover feedback when no pointer is pressed
+    if (!activePointersRef.current.has(e.pointerId)) {
+      if (badges.length > 0 && e.pointerType !== "touch") {
+        const hitId = hitTestBadge(x, y, false);
+        if (hitId !== hoveredBadgeId) {
+          setHoveredBadgeId(hitId);
+        }
+      }
+      return;
+    }
 
     const prev = activePointersRef.current.get(e.pointerId)!;
     const curr = { x: e.clientX, y: e.clientY };
     activePointersRef.current.set(e.pointerId, curr);
 
-    const rect = e.currentTarget.getBoundingClientRect();
-    const scaleX = rect.width > 0 ? exportSize / rect.width : 1;
-    const scaleY = rect.height > 0 ? exportSize / rect.height : 1;
-
     if (activePointersRef.current.size === 1) {
-      const dx = (curr.x - prev.x) * scaleX;
-      const dy = (curr.y - prev.y) * scaleY;
-      onPanDelta(dx, dy);
+      if (draggingBadgeIdRef.current) {
+        const logicalX = (x - sceneLayout.offset) / sceneLayout.scale;
+        const logicalY = (y - sceneLayout.offset) / sceneLayout.scale;
+        const projected = projectPointOntoShapePerimeter(shape, exportSize, {
+          x: logicalX,
+          y: logicalY,
+        });
+        onMoveBadge?.(draggingBadgeIdRef.current, projected.progress);
+      } else {
+        const dx = ((curr.x - prev.x) * scaleX) / sceneLayout.scale;
+        const dy = ((curr.y - prev.y) * scaleY) / sceneLayout.scale;
+        onPanDelta(dx, dy);
+      }
     } else if (activePointersRef.current.size === 2) {
       const [p1, p2] = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
@@ -172,8 +297,10 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
         const ratio = dist / lastPinchDistRef.current;
         const midX = (p1.x + p2.x) / 2;
         const midY = (p1.y + p2.y) / 2;
-        const offsetX = (midX - (rect.left + rect.width / 2)) * scaleX;
-        const offsetY = (midY - (rect.top + rect.height / 2)) * scaleY;
+        const offsetX =
+          ((midX - (rect.left + rect.width / 2)) * scaleX) / sceneLayout.scale;
+        const offsetY =
+          ((midY - (rect.top + rect.height / 2)) * scaleY) / sceneLayout.scale;
         onZoomAtPoint(zoom * ratio, offsetX, offsetY);
       }
       lastPinchDistRef.current = dist;
@@ -181,7 +308,10 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
   };
 
   const endPointer = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+    if (
+      typeof e.currentTarget.hasPointerCapture === "function" &&
+      e.currentTarget.hasPointerCapture(e.pointerId)
+    ) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     activePointersRef.current.delete(e.pointerId);
@@ -189,8 +319,17 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
       lastPinchDistRef.current = null;
     }
     if (activePointersRef.current.size === 0) {
+      draggingBadgeIdRef.current = null;
+      setIsDraggingBadge(false);
       setIsPanning(false);
     }
+  };
+
+  const handleDoubleClick = (e: MouseEvent<HTMLCanvasElement>) => {
+    if (!hasImage) return;
+    const { x, y } = getCanvasPoint(e.currentTarget, e.clientX, e.clientY);
+    if (hitTestBadge(x, y, false)) return;
+    onAutoCenter();
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLCanvasElement>) => {
@@ -257,7 +396,7 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
         <div
           role="toolbar"
           aria-label={t("canvas_toolbar_label")}
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-gray-900/90 backdrop-blur border border-gray-700/80 rounded-full px-2.5 py-1 shadow-lg"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 sm:gap-1 max-w-[calc(100%-1.5rem)] overflow-x-auto bg-gray-900/90 backdrop-blur border border-gray-700/80 rounded-full px-2 sm:px-2.5 py-1 shadow-lg"
         >
           <button
             type="button"
@@ -345,21 +484,80 @@ export const CanvasPreview: React.FC<CanvasPreviewProps> = ({
             {t("system_ready")}
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            role="img"
-            tabIndex={0}
-            aria-label={t("canvas_aria_label")}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={endPointer}
-            onPointerCancel={endPointer}
-            onDoubleClick={onAutoCenter}
-            onKeyDown={handleKeyDown}
-            className={`mt-8 w-[300px] h-[300px] md:w-[400px] md:h-[400px] object-contain drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] z-10 touch-none select-none focus:outline-none focus:ring-2 focus:ring-indigo-500/70 rounded-xl ${
-              isPanning ? "cursor-grabbing" : "cursor-grab"
-            }`}
-          />
+          <div className="relative mt-8 w-[min(300px,100%)] aspect-square md:w-[400px] md:h-[400px] z-10">
+            <canvas
+              ref={canvasRef}
+              role="img"
+              tabIndex={0}
+              aria-label={t("canvas_aria_label")}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={endPointer}
+              onPointerCancel={endPointer}
+              onPointerLeave={() => setHoveredBadgeId(null)}
+              onDoubleClick={handleDoubleClick}
+              onKeyDown={handleKeyDown}
+              className={`w-full h-full block object-contain drop-shadow-[0_0_50px_rgba(99,102,241,0.25)] touch-none select-none focus:outline-none focus:ring-2 focus:ring-indigo-500/70 rounded-xl ${
+                isDraggingBadge
+                  ? "cursor-grabbing"
+                  : hoveredBadgeId
+                    ? "cursor-move"
+                    : isPanning
+                      ? "cursor-grabbing"
+                      : "cursor-grab"
+              }`}
+            />
+
+            {/* Non-exported interactive badge overlay (selection/hover & perimeter guide) */}
+            {badgeTransforms.length > 0 && (
+              <svg
+                viewBox={`0 0 ${exportSize} ${exportSize}`}
+                className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                aria-hidden="true"
+              >
+                {isDraggingBadge && perimeterGuidePoints && (
+                  <polyline
+                    points={perimeterGuidePoints}
+                    fill="none"
+                    stroke="rgba(129, 140, 248, 0.55)"
+                    strokeWidth={Math.max(1.5, exportSize * 0.005)}
+                    strokeDasharray={`${exportSize * 0.018} ${exportSize * 0.014}`}
+                  />
+                )}
+                {badgeTransforms.map(({ badge, transform }) => {
+                  const isSelected = badge.id === selectedBadgeId;
+                  const isHovered = badge.id === hoveredBadgeId;
+                  if (!isSelected && !isHovered) return null;
+
+                  const strokeW = Math.max(1.5, exportSize * 0.006);
+                  const dash = `${exportSize * 0.016} ${exportSize * 0.012}`;
+                  const ringRadius = transform.radius + strokeW * 1.2;
+
+                  return (
+                    <g key={badge.id}>
+                      <circle
+                        cx={transform.cx}
+                        cy={transform.cy}
+                        r={ringRadius}
+                        fill="none"
+                        stroke="rgba(0, 0, 0, 0.55)"
+                        strokeWidth={strokeW * 1.8}
+                      />
+                      <circle
+                        cx={transform.cx}
+                        cy={transform.cy}
+                        r={ringRadius}
+                        fill="none"
+                        stroke={isSelected ? "#818cf8" : "rgba(255,255,255,0.75)"}
+                        strokeWidth={strokeW}
+                        strokeDasharray={dash}
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+            )}
+          </div>
         )}
       </div>
 

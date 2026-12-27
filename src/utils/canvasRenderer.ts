@@ -1,6 +1,12 @@
-import type { ColorStop, EditorState } from "@/state/editorReducer";
+import type {
+  BorderBadge,
+  ColorStop,
+  EditorState,
+} from "@/state/editorReducer";
 import { buildCanvasFilter } from "@/utils/presets";
 import {
+  computeAvatarSceneLayout,
+  computeBadgeCanvasTransform,
   createShapeInnerLinesPath,
   createShapePath,
   drawShapeTexts,
@@ -77,11 +83,136 @@ function createBorderStrokeStyle(
   return grad;
 }
 
+function createBadgeRingStyle(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  badge: BorderBadge,
+  state: EditorState
+): string | CanvasGradient {
+  if (badge.frameStyle === "borderMatch" && state.colors.length > 0) {
+    if (state.colors.length === 1) {
+      return hexToRGBA(state.colors[0].hex, state.borderOpacity);
+    }
+    const angleRad = (state.gradientAngle * Math.PI) / 180;
+    const grad = ctx.createLinearGradient(
+      -radius * Math.cos(angleRad),
+      -radius * Math.sin(angleRad),
+      radius * Math.cos(angleRad),
+      radius * Math.sin(angleRad)
+    );
+    state.colors.forEach((stop, i) => {
+      grad.addColorStop(
+        i / (state.colors.length - 1),
+        hexToRGBA(stop.hex, state.borderOpacity)
+      );
+    });
+    return grad;
+  }
+
+  return badge.frameColor;
+}
+
+function renderBorderBadges(
+  ctx: CanvasRenderingContext2D,
+  state: EditorState,
+  sceneScale: number,
+  badgeImages?: ReadonlyMap<string, HTMLImageElement>
+): void {
+  if (state.badges.length === 0 || !badgeImages || badgeImages.size === 0) {
+    return;
+  }
+
+  const s = state.exportSize;
+
+  for (const badge of state.badges) {
+    const badgeImg = badgeImages.get(badge.imageId);
+    if (!badgeImg) continue;
+
+    const { cx, cy, diameter, radius, angleRad } = computeBadgeCanvasTransform(
+      badge,
+      state.shape,
+      s,
+      state.borderWidth
+    );
+
+    const iw = badgeImg.naturalWidth || badgeImg.width || 1;
+    const ih = badgeImg.naturalHeight || badgeImg.height || 1;
+    const aspect = iw / ih;
+    const shadowBlur = Math.max(3, diameter * 0.12 * sceneScale);
+    const shadowOffsetY = Math.max(1.5, diameter * 0.04 * sceneScale);
+
+    ctx.save();
+    ctx.globalAlpha = badge.opacity;
+    ctx.translate(cx, cy);
+    if (angleRad !== 0) {
+      ctx.rotate(angleRad);
+    }
+
+    if (badge.frameStyle === "none") {
+      if (badge.shadow) {
+        ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
+        ctx.shadowBlur = shadowBlur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = shadowOffsetY;
+      }
+
+      const drawW = aspect >= 1 ? diameter : diameter * aspect;
+      const drawH = aspect >= 1 ? diameter / aspect : diameter;
+      ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+    } else {
+      const frameLineWidth =
+        badge.frameWidth > 0 ? Math.max(1, (badge.frameWidth * s) / 400) : 0;
+      const innerRadius = Math.max(2, radius - frameLineWidth / 2);
+
+      // Backing disk casts a clean shadow behind the circular emblem
+      ctx.save();
+      if (badge.shadow) {
+        ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
+        ctx.shadowBlur = shadowBlur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = shadowOffsetY;
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fillStyle =
+        state.backgroundMode === "solid" ? state.backgroundColor : "#0f172a";
+      ctx.fill();
+      ctx.restore();
+
+      // Clipped cover-fit image inside the circular frame
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, innerRadius, 0, Math.PI * 2);
+      ctx.clip();
+
+      const coverDiameter = innerRadius * 2;
+      const drawW = aspect >= 1 ? coverDiameter * aspect : coverDiameter;
+      const drawH = aspect >= 1 ? coverDiameter : coverDiameter / aspect;
+      ctx.drawImage(badgeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+
+      // Optional circular frame ring
+      if (frameLineWidth > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, innerRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = createBadgeRingStyle(ctx, radius, badge, state);
+        ctx.lineWidth = frameLineWidth;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+}
+
 export function renderAvatar(
   canvas: HTMLCanvasElement,
   imgElement: HTMLImageElement,
   state: EditorState,
-  options?: { forceOpaqueBackground?: boolean }
+  options?: {
+    forceOpaqueBackground?: boolean;
+    badgeImages?: ReadonlyMap<string, HTMLImageElement>;
+  }
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -91,12 +222,31 @@ export function renderAvatar(
   if (canvas.height !== s) canvas.height = s;
   ctx.clearRect(0, 0, s, s);
 
-  // Optional full-canvas opaque backdrop for JPEG exports
+  // Optional full-canvas opaque backdrop for JPEG exports (never scaled down)
   if (options?.forceOpaqueBackground) {
     ctx.save();
     ctx.fillStyle = state.backgroundColor;
     ctx.fillRect(0, 0, s, s);
     ctx.restore();
+  }
+
+  // Auto-fit scene transform when protruding border badges need breathing room
+  const activeBadges =
+    options?.badgeImages && options.badgeImages.size > 0
+      ? state.badges.filter((b) => options.badgeImages?.has(b.imageId))
+      : [];
+  const sceneLayout = computeAvatarSceneLayout(
+    activeBadges,
+    state.shape,
+    s,
+    state.borderWidth
+  );
+  const needsSceneFit = sceneLayout.scale < 0.9999;
+
+  if (needsSceneFit) {
+    ctx.save();
+    ctx.translate(sceneLayout.offset, sceneLayout.offset);
+    ctx.scale(sceneLayout.scale, sceneLayout.scale);
   }
 
   // 1. Clipped background + image layer
@@ -197,6 +347,13 @@ export function renderAvatar(
       fontSize: state.fontSize,
     });
 
+    ctx.restore();
+  }
+
+  // 4. Optional border badges / decorations layer (unclipped by shape)
+  renderBorderBadges(ctx, state, sceneLayout.scale, options?.badgeImages);
+
+  if (needsSceneFit) {
     ctx.restore();
   }
 }

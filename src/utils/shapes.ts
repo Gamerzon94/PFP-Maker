@@ -1240,3 +1240,660 @@ export function drawShapeTexts(
     }
   }
 }
+
+export interface PerimeterSample {
+  x: number;
+  y: number;
+  normalX: number;
+  normalY: number;
+  tangentAngle: number;
+}
+
+export interface BadgePlacementInput {
+  progress: number;
+  radialOffset: number;
+  size: number;
+  rotation: number;
+  followBorderAngle: boolean;
+  shadow: boolean;
+}
+
+export interface BadgeCanvasTransform {
+  cx: number;
+  cy: number;
+  diameter: number;
+  radius: number;
+  angleRad: number;
+}
+
+export interface AvatarSceneLayout {
+  scale: number;
+  offset: number;
+  badgeTransforms: BadgeCanvasTransform[];
+}
+
+interface PerimeterCacheEntry {
+  points: Point[];
+  cumLen: number[];
+  totalLength: number;
+}
+
+const perimeterCache = new Map<string, PerimeterCacheEntry>();
+const MAX_PERIMETER_CACHE = 36;
+
+export function wrapProgress(progress: number): number {
+  if (!Number.isFinite(progress)) return 0;
+  const mod = progress % 1;
+  return mod < 0 ? mod + 1 : mod;
+}
+
+function sampleArcClockwise(
+  cx: number,
+  cy: number,
+  radius: number,
+  startAngle: number,
+  endAngle: number,
+  steps: number
+): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const theta = startAngle + (endAngle - startAngle) * (i / steps);
+    pts.push({
+      x: cx + radius * Math.cos(theta),
+      y: cy + radius * Math.sin(theta),
+    });
+  }
+  return pts;
+}
+
+function appendSegment(target: Point[], segment: readonly Point[]): void {
+  for (const pt of segment) {
+    const last = target[target.length - 1];
+    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 1e-4) {
+      target.push(pt);
+    }
+  }
+}
+
+/**
+ * Returns a closed clockwise polyline tracing the exact outer boundary of `shape`
+ * in canvas coordinates `[0..size]`, starting at 12 o'clock (top center).
+ */
+export function getShapePerimeterPoints(shape: Shape, size: number): Point[] {
+  const half = size / 2;
+  const pts: Point[] = [];
+
+  switch (shape) {
+    case "circle": {
+      appendSegment(
+        pts,
+        sampleArcClockwise(
+          half,
+          half,
+          half,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2,
+          144
+        )
+      );
+      break;
+    }
+
+    case "square": {
+      const verts: Point[] = [
+        { x: half, y: 0 },
+        { x: size, y: 0 },
+        { x: size, y: size },
+        { x: 0, y: size },
+        { x: 0, y: 0 },
+        { x: half, y: 0 },
+      ];
+      appendSegment(pts, verts);
+      break;
+    }
+
+    case "squircle": {
+      const r = size * 0.22;
+      appendSegment(pts, [
+        { x: half, y: 0 },
+        { x: size - r, y: 0 },
+      ]);
+      appendSegment(
+        pts,
+        sampleQuadraticBezier(
+          { x: size - r, y: 0 },
+          { x: size, y: 0 },
+          { x: size, y: r },
+          14
+        )
+      );
+      appendSegment(pts, [{ x: size, y: size - r }]);
+      appendSegment(
+        pts,
+        sampleQuadraticBezier(
+          { x: size, y: size - r },
+          { x: size, y: size },
+          { x: size - r, y: size },
+          14
+        )
+      );
+      appendSegment(pts, [{ x: r, y: size }]);
+      appendSegment(
+        pts,
+        sampleQuadraticBezier(
+          { x: r, y: size },
+          { x: 0, y: size },
+          { x: 0, y: size - r },
+          14
+        )
+      );
+      appendSegment(pts, [{ x: 0, y: r }]);
+      appendSegment(
+        pts,
+        sampleQuadraticBezier(
+          { x: 0, y: r },
+          { x: 0, y: 0 },
+          { x: r, y: 0 },
+          14
+        )
+      );
+      appendSegment(pts, [{ x: half, y: 0 }]);
+      break;
+    }
+
+    case "chamfer": {
+      const cut = size * 0.18;
+      appendSegment(pts, [
+        { x: half, y: 0 },
+        { x: size - cut, y: 0 },
+        { x: size, y: cut },
+        { x: size, y: size - cut },
+        { x: size - cut, y: size },
+        { x: cut, y: size },
+        { x: 0, y: size - cut },
+        { x: 0, y: cut },
+        { x: cut, y: 0 },
+        { x: half, y: 0 },
+      ]);
+      break;
+    }
+
+    case "arch": {
+      appendSegment(
+        pts,
+        sampleArcClockwise(half, half, half, -Math.PI / 2, 0, 48)
+      );
+      appendSegment(pts, [
+        { x: size, y: size },
+        { x: 0, y: size },
+        { x: 0, y: half },
+      ]);
+      appendSegment(
+        pts,
+        sampleArcClockwise(half, half, half, Math.PI, Math.PI * 1.5, 48)
+      );
+      break;
+    }
+
+    case "octagon": {
+      const verts = regularPolygonPoints(8, half, Math.PI / 8, half, half);
+      // Top flat edge is verts[5] -> verts[6]
+      const topMid: Point = {
+        x: (verts[5].x + verts[6].x) / 2,
+        y: (verts[5].y + verts[6].y) / 2,
+      };
+      appendSegment(pts, [
+        topMid,
+        verts[6],
+        verts[7],
+        verts[0],
+        verts[1],
+        verts[2],
+        verts[3],
+        verts[4],
+        verts[5],
+        topMid,
+      ]);
+      break;
+    }
+
+    case "hexagon": {
+      const verts = regularPolygonPoints(6, half, 0, half, half);
+      // Top flat edge is verts[4] -> verts[5]
+      const topMid: Point = {
+        x: (verts[4].x + verts[5].x) / 2,
+        y: (verts[4].y + verts[5].y) / 2,
+      };
+      appendSegment(pts, [
+        topMid,
+        verts[5],
+        verts[0],
+        verts[1],
+        verts[2],
+        verts[3],
+        verts[4],
+        topMid,
+      ]);
+      break;
+    }
+
+    case "hexagonVertical": {
+      const verts = regularPolygonPoints(6, half, -Math.PI / 2, half, half);
+      appendSegment(pts, [...verts, verts[0]]);
+      break;
+    }
+
+    case "pentagon": {
+      const verts = regularPolygonPoints(5, half, -Math.PI / 2, half, half);
+      appendSegment(pts, [...verts, verts[0]]);
+      break;
+    }
+
+    case "diamond": {
+      appendSegment(pts, [
+        { x: half, y: 0 },
+        { x: size, y: half },
+        { x: half, y: size },
+        { x: 0, y: half },
+        { x: half, y: 0 },
+      ]);
+      break;
+    }
+
+    case "gem":
+    case "gemFaceted": {
+      const topMid = {
+        x: GEM_COORDS.topMid.x * size,
+        y: GEM_COORDS.topMid.y * size,
+      };
+      appendSegment(pts, [
+        topMid,
+        { x: GEM_COORDS.topRight.x * size, y: GEM_COORDS.topRight.y * size },
+        { x: GEM_COORDS.midRight.x * size, y: GEM_COORDS.midRight.y * size },
+        { x: GEM_COORDS.bottom.x * size, y: GEM_COORDS.bottom.y * size },
+        { x: GEM_COORDS.midLeft.x * size, y: GEM_COORDS.midLeft.y * size },
+        { x: GEM_COORDS.topLeft.x * size, y: GEM_COORDS.topLeft.y * size },
+        topMid,
+      ]);
+      break;
+    }
+
+    case "triangle": {
+      appendSegment(pts, [
+        { x: half, y: 0 },
+        { x: size, y: size },
+        { x: 0, y: size },
+        { x: half, y: 0 },
+      ]);
+      break;
+    }
+
+    case "triangleInverted": {
+      appendSegment(pts, [
+        { x: half, y: 0 },
+        { x: size, y: 0 },
+        { x: half, y: size },
+        { x: 0, y: 0 },
+        { x: half, y: 0 },
+      ]);
+      break;
+    }
+
+    case "star": {
+      const spikes = 5;
+      const outerRadius = half;
+      const innerRadius = half * 0.5;
+      const step = Math.PI / spikes;
+      const start = -Math.PI / 2;
+      const verts: Point[] = [];
+      for (let i = 0; i < spikes * 2; i++) {
+        const radius = i % 2 === 0 ? outerRadius : innerRadius;
+        const angle = start + i * step;
+        verts.push({
+          x: half + Math.cos(angle) * radius,
+          y: half + Math.sin(angle) * radius,
+        });
+      }
+      appendSegment(pts, [...verts, verts[0]]);
+      break;
+    }
+
+    case "shield": {
+      const topMid = { x: half, y: size * 0.06 };
+      appendSegment(pts, [
+        topMid,
+        { x: size * 0.88, y: size * 0.06 },
+        { x: size * 0.88, y: size * 0.48 },
+      ]);
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          { x: size * 0.88, y: size * 0.48 },
+          { x: size * 0.88, y: size * 0.74 },
+          { x: size * 0.68, y: size * 0.89 },
+          { x: half, y: size * 0.97 },
+          24
+        )
+      );
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          { x: half, y: size * 0.97 },
+          { x: size * 0.32, y: size * 0.89 },
+          { x: size * 0.12, y: size * 0.74 },
+          { x: size * 0.12, y: size * 0.48 },
+          24
+        )
+      );
+      appendSegment(pts, [{ x: size * 0.12, y: size * 0.06 }, topMid]);
+      break;
+    }
+
+    case "heart": {
+      const cleft = { x: half, y: size * 0.27 };
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          cleft,
+          { x: half, y: size * 0.06 },
+          { x: size * 0.88, y: size * 0.01 },
+          { x: size * 0.95, y: size * 0.3 },
+          28
+        )
+      );
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          { x: size * 0.95, y: size * 0.3 },
+          { x: size, y: size * 0.56 },
+          { x: size * 0.75, y: size * 0.78 },
+          { x: half, y: size * 0.95 },
+          28
+        )
+      );
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          { x: half, y: size * 0.95 },
+          { x: size * 0.25, y: size * 0.78 },
+          { x: 0, y: size * 0.56 },
+          { x: size * 0.05, y: size * 0.3 },
+          28
+        )
+      );
+      appendSegment(
+        pts,
+        sampleCubicBezier(
+          { x: size * 0.05, y: size * 0.3 },
+          { x: size * 0.12, y: size * 0.01 },
+          { x: half, y: size * 0.06 },
+          cleft,
+          28
+        )
+      );
+      break;
+    }
+
+    case "badge": {
+      const lobes = 12;
+      const segments = 144;
+      const baseRadius = size * 0.455;
+      const amplitude = size * 0.045;
+      const startAngle = -Math.PI / 2;
+      const ring: Point[] = [];
+      for (let i = 0; i <= segments; i++) {
+        const theta = startAngle + (i / segments) * Math.PI * 2;
+        const r = baseRadius + amplitude * Math.cos(lobes * theta);
+        ring.push({
+          x: half + r * Math.cos(theta),
+          y: half + r * Math.sin(theta),
+        });
+      }
+      appendSegment(pts, ring);
+      break;
+    }
+  }
+
+  // Ensure exact loop closure
+  if (pts.length > 1) {
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    if (Math.hypot(first.x - last.x, first.y - last.y) > 1e-4) {
+      pts.push({ ...first });
+    }
+  }
+
+  return pts;
+}
+
+function getPerimeterEntry(shape: Shape, size: number): PerimeterCacheEntry {
+  const key = `${shape}:${size}`;
+  const cached = perimeterCache.get(key);
+  if (cached) return cached;
+
+  const points = getShapePerimeterPoints(shape, size);
+  const cumLen: number[] = [0];
+  for (let i = 1; i < points.length; i++) {
+    const segLen = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    );
+    cumLen.push(cumLen[i - 1] + segLen);
+  }
+  const totalLength = cumLen[cumLen.length - 1] || 1;
+  const entry: PerimeterCacheEntry = { points, cumLen, totalLength };
+
+  if (perimeterCache.size >= MAX_PERIMETER_CACHE) {
+    const oldestKey = perimeterCache.keys().next().value;
+    if (oldestKey !== undefined) perimeterCache.delete(oldestKey);
+  }
+  perimeterCache.set(key, entry);
+  return entry;
+}
+
+function sampleEntryPointAtDistance(
+  entry: PerimeterCacheEntry,
+  dist: number
+): Point {
+  const wrapped =
+    ((dist % entry.totalLength) + entry.totalLength) % entry.totalLength;
+  const { points, cumLen } = entry;
+
+  let lo = 1;
+  let hi = cumLen.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumLen[mid] < wrapped) lo = mid + 1;
+    else hi = mid;
+  }
+
+  const segStart = cumLen[lo - 1];
+  const segEnd = cumLen[lo];
+  const ratio =
+    segEnd > segStart ? (wrapped - segStart) / (segEnd - segStart) : 0;
+
+  const pA = points[lo - 1];
+  const pB = points[lo];
+  return {
+    x: pA.x + (pB.x - pA.x) * ratio,
+    y: pA.y + (pB.y - pA.y) * ratio,
+  };
+}
+
+/**
+ * Samples position, outward unit normal, and tangent angle along the perimeter
+ * of `shape` at normalized arc-length `progress` in `[0, 1)` (0 = top center,
+ * clockwise).
+ */
+export function sampleShapePerimeter(
+  shape: Shape,
+  size: number,
+  progress: number
+): PerimeterSample {
+  const entry = getPerimeterEntry(shape, size);
+  const targetDist = wrapProgress(progress) * entry.totalLength;
+  const pt = sampleEntryPointAtDistance(entry, targetDist);
+
+  // Smooth tangent using small symmetric delta along the closed loop
+  const delta = Math.max(size * 0.01, 2);
+  const before = sampleEntryPointAtDistance(entry, targetDist - delta);
+  const after = sampleEntryPointAtDistance(entry, targetDist + delta);
+
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const tx = dx / len;
+  const ty = dy / len;
+
+  // For clockwise traversal in Canvas 2D (+x right, +y down), outward normal is (ty, -tx)
+  return {
+    x: pt.x,
+    y: pt.y,
+    normalX: ty,
+    normalY: -tx,
+    tangentAngle: Math.atan2(ty, tx),
+  };
+}
+
+/**
+ * Projects any canvas coordinate `point` onto the closest point along the
+ * perimeter of `shape`, returning normalized `progress` in `[0, 1)`.
+ */
+export function projectPointOntoShapePerimeter(
+  shape: Shape,
+  size: number,
+  point: Point
+): { progress: number; distance: number } {
+  const entry = getPerimeterEntry(shape, size);
+  const { points, cumLen, totalLength } = entry;
+
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  let bestArcLen = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const abLenSq = abx * abx + aby * aby;
+
+    let t = 0;
+    if (abLenSq > 1e-9) {
+      t = ((point.x - a.x) * abx + (point.y - a.y) * aby) / abLenSq;
+      t = Math.min(1, Math.max(0, t));
+    }
+
+    const projX = a.x + abx * t;
+    const projY = a.y + aby * t;
+    const dx = point.x - projX;
+    const dy = point.y - projY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestArcLen = cumLen[i - 1] + Math.sqrt(abLenSq) * t;
+    }
+  }
+
+  return {
+    progress: wrapProgress(bestArcLen / totalLength),
+    distance: Math.sqrt(bestDistSq),
+  };
+}
+
+/**
+ * Computes a badge's center, diameter, and rotation in logical avatar coordinates
+ * `[0..exportSize]`.
+ *
+ * `radialOffset` uses intuitive radius-relative stops:
+ * - `-100`: completely inside the shape boundary
+ * - `0`: centered along the middle of the border strip
+ * - `+100`: completely outside, touching the outer border edge
+ */
+export function computeBadgeCanvasTransform(
+  badge: BadgePlacementInput,
+  shape: Shape,
+  exportSize: number,
+  borderWidth: number
+): BadgeCanvasTransform {
+  const sample = sampleShapePerimeter(shape, exportSize, badge.progress);
+  const diameter = Math.max(12, (exportSize * badge.size) / 100);
+  const radius = diameter / 2;
+
+  const bw = Math.max(0, borderWidth);
+  const midOffset = -bw / 2;
+  const inOffset = Math.min(-radius, -bw - radius * 0.15);
+  const outOffset = radius;
+
+  const u = badge.radialOffset / 100;
+  const offsetPx =
+    u < 0
+      ? midOffset + -u * (inOffset - midOffset)
+      : midOffset + u * (outOffset - midOffset);
+
+  const cx = sample.x + sample.normalX * offsetPx;
+  const cy = sample.y + sample.normalY * offsetPx;
+
+  const baseAngle = badge.followBorderAngle
+    ? normalizeReadableAngle(sample.tangentAngle)
+    : 0;
+  const angleRad = baseAngle + (badge.rotation * Math.PI) / 180;
+
+  return { cx, cy, diameter, radius, angleRad };
+}
+
+/**
+ * Computes a uniform auto-fit scale and centering offset so that any border
+ * badges protruding outside `[0..exportSize]` (including their drop shadow)
+ * remain 100% visible inside the exported square without ever being clipped.
+ *
+ * When no badge overhangs the square canvas bounds, `scale` is `1` and `offset` is `0`.
+ */
+export function computeAvatarSceneLayout(
+  badges: readonly BadgePlacementInput[],
+  shape: Shape,
+  exportSize: number,
+  borderWidth: number
+): AvatarSceneLayout {
+  if (badges.length === 0) {
+    return { scale: 1, offset: 0, badgeTransforms: [] };
+  }
+
+  const logicalTransforms = badges.map((badge) =>
+    computeBadgeCanvasTransform(badge, shape, exportSize, borderWidth)
+  );
+
+  let maxOverhang = 0;
+  for (let i = 0; i < badges.length; i++) {
+    const t = logicalTransforms[i];
+    const shadowPad = badges[i].shadow ? Math.ceil(t.diameter * 0.14) : 2;
+    const reach = t.radius + shadowPad;
+
+    const overLeft = Math.max(0, reach - t.cx);
+    const overRight = Math.max(0, t.cx + reach - exportSize);
+    const overTop = Math.max(0, reach - t.cy);
+    const overBottom = Math.max(0, t.cy + reach - exportSize);
+
+    maxOverhang = Math.max(
+      maxOverhang,
+      overLeft,
+      overRight,
+      overTop,
+      overBottom
+    );
+  }
+
+  const half = exportSize / 2;
+  const scale = maxOverhang > 0 ? half / (half + maxOverhang) : 1;
+  const offset = (exportSize * (1 - scale)) / 2;
+
+  const badgeTransforms = logicalTransforms.map((t) => ({
+    cx: offset + t.cx * scale,
+    cy: offset + t.cy * scale,
+    diameter: t.diameter * scale,
+    radius: t.radius * scale,
+    angleRad: t.angleRad,
+  }));
+
+  return { scale, offset, badgeTransforms };
+}

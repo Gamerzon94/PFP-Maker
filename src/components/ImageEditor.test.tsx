@@ -90,4 +90,25 @@ describe("ImageEditor", () => {
       screen.getByRole("button", { name: /DOWNLOAD \(PNG\)/i })
     ).toBeInTheDocument();
   });
+
+  it("keeps border badges section collapsed by default and validates uploaded badge files", () => {
+    render(<ImageEditor />);
+
+    const toggleBtn = screen.getByRole("button", {
+      name: /Border Decorations \/ Badges/i,
+    });
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText(/Add Badge Image/i)).not.toBeInTheDocument();
+
+    // Expand optional section
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+
+    const badgeInput = screen.getByLabelText(/Add Badge Image/i);
+    const svgFile = new File(["<svg></svg>"], "bad.svg", {
+      type: "image/svg+xml",
+    });
+    fireEvent.change(badgeInput, { target: { files: [svgFile] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/SVG/i);
+  });
 });
