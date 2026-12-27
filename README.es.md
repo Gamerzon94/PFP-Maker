@@ -21,8 +21,8 @@
   * Rotación libre (`-180°` a `180°`), volteo horizontal y vertical.
   * Presets de filtros (*Blanco y Negro*, *Sepia*, *Vívido*, *Vintage*, *Frío*, *Cálido*, *Alto Contraste*, *Invertir*, *Desenfoque*) + ajustes finos de Brillo, Contraste, Saturación y Desenfoque.
   * Fondo interior configurable (**Transparente** o **Color sólido**).
-  * **3 Estilos de Borde:** **Sólido** clásico, **Difuminado** bidireccional con **Intensidad del Centro** ajustable (irradia hacia adentro y hacia afuera), y **Desvanecido** (difumina el contorno de cualquiera de las 18 figuras hacia transparente).
-  * Presets de gradientes de borde en 1 clic + paleta multicolor personalizada.
+  * **6 Estilos de Borde:** **Sólido** clásico, **Difuminado** bidireccional con **Intensidad del Centro** ajustable (irradia hacia adentro y hacia afuera), **Desvanecido** (difumina el contorno hacia transparente), **Pixel** (contorno y marco 8-bit con escalones nítidos), **Punteado** y **Doble** (doble aro paralelo) en las 18 figuras.
+  * **4 Patrones de Color y Repeticiones (`1×`–`6×`):** **Gradiente** lineal suave, **Circular** (anillo cónico RGB continuo sin costura), **Secciones** (bloques con corte directo alrededor del borde) y **Franjas** (cortes rectos paralelos tipo bandera) + presets de gradientes y paleta multicolor personalizada.
 * **🏅 Decoraciones / Badges Opcionales en el Borde (Imágenes y Emojis):**
   * Sección desplegable colapsada por defecto (cero distracciones si no se usa) con soporte para hasta **10 badges simultáneos** combinando imágenes (PNG transparente, WebP, JPG, GIF, AVIF) y emojis Unicode nativos (galería rápida + campo libre).
   * **Arrastre imantado al contorno** directamente en el lienzo (mouse y táctil) sobre cualquiera de las 18 figuras, presets de posición (`↖ ↑ ↗ → ↘ ↓ ↙ ←`) y profundidad **Adentro / Al medio / Afuera** con auto-ajuste del lienzo para que ningún badge o halo se corte.
@@ -86,7 +86,7 @@ src/
 │       ├── ShapePicker.tsx        # Selector visual SVG de 18 formas
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
-│       ├── BorderPanel.tsx        # Estilos de borde (Sólido/Difuminado/Desvanecido) y colores
+│       ├── BorderPanel.tsx        # 6 estilos de borde, 4 patrones de color, repeticiones y paleta
 │       ├── BorderBadgesSection.tsx# Sección opcional de badges de imagen y emojis en el borde
 │       ├── TextPanel.tsx
 │       └── CanvasPreview.tsx      # Zoom con ruedita, pan, pinch, arrastre de badges y previews

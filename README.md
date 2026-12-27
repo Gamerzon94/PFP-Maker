@@ -21,8 +21,8 @@
   * Free rotation (`-180°` to `180°`), horizontal flip, and vertical flip.
   * Filter presets (*Black & White*, *Sepia*, *Vivid*, *Vintage*, *Cool*, *Warm*, *High Contrast*, *Invert*, *Soft Blur*) + fine-tune sliders for Brightness, Contrast, Saturation, and Blur.
   * Configurable inner background (**Transparent** or **Solid Color**).
-  * **3 Border Styles:** crisp **Solid**, bidirectional **Soft Glow** (with adjustable **Center Intensity** radiating inward and outward), and transparent **Fade Edge** (feathered alpha contour on all 18 shapes).
-  * One-click border gradient presets + customizable multi-stop color palette.
+  * **6 Border Styles:** crisp **Solid**, bidirectional **Soft Glow** (with adjustable **Center Intensity** radiating inward and outward), transparent **Fade Edge** (feathered alpha contour), **Pixel** (8-bit crisp stepped contour & frame), **Dashed**, and **Double** (parallel dual rings) across all 18 shapes.
+  * **4 Color Patterns & Repeats (`1×`–`6×`):** smooth linear **Gradient**, seamless **Circular** (RGB conic ring), hard-cut **Segments** around the perimeter, and parallel **Stripes** (flag-style) + one-click gradient presets and customizable multi-stop color palette.
 * **🏅 Optional Border Decorations / Badges (Images & Emojis):**
   * Collapsible section (zero clutter when unused) supporting up to **10 simultaneous badges** combining transparent PNG/WebP/raster images and native Unicode emojis (quick-pick palette + custom emoji input).
   * **Magnetic perimeter dragging** directly on the canvas (mouse & touch) across all 18 shapes, plus quick position presets (`↖ ↑ ↗ → ↘ ↓ ↙ ←`) and **Inside / Centered / Outside** depth controls with automatic canvas auto-fit so overhanging badges and glows are never clipped.
@@ -86,7 +86,7 @@ src/
 │       ├── ShapePicker.tsx        # Visual SVG picker for 18 shapes
 │       ├── UploadAndStylePanel.tsx
 │       ├── TransformPanel.tsx
-│       ├── BorderPanel.tsx        # Solid/Soft Glow/Fade border styles & colors
+│       ├── BorderPanel.tsx        # 6 border styles, 4 color patterns, repeats & colors
 │       ├── BorderBadgesSection.tsx# Optional collapsible image & emoji border badges
 │       ├── TextPanel.tsx
 │       └── CanvasPreview.tsx      # Wheel zoom, pan, pinch, badge drag, toolbar & previews
